@@ -3,8 +3,7 @@
 window.KC_FIREBASE_CONFIG = {
   apiKey: 'AIzaSyDDJX3KX8wL640AzyyvBKjwNINCJZk5yC0',
   authDomain: 'kernel-chaos.firebaseapp.com',
-  // Isi setelah Realtime Database dibuat; salin URL dari halaman Database.
-  databaseURL: 'ISI_DATABASE_URL',
+  databaseURL: 'https://kernel-chaos-default-rtdb.asia-southeast1.firebasedatabase.app',
   projectId: 'kernel-chaos',
   appId: '1:591282476434:web:29f22522c44bab6b975d4b',
 };
