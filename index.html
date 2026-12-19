@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kernel Chaos</title>
+  <link rel="icon" type="image/svg+xml" href="assets/ui/favicon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="js/tailwind-config.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script defer src="js/constants.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/game.js"></script>
+</head>
+<body class="flex flex-col min-h-screen text-slate-200">
+
+  <!-- HEADER (Lobby) -->
+  <header id="main-header" class="w-full border-b border-slate-800/90 bg-slate-950/70 backdrop-blur px-4 py-3 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <img src="assets/ui/logo.svg" alt="Kernel Chaos" class="h-9 sm:h-10 w-auto" />
+      </div>
+    </div>
+  </header>
+
+  <!-- LOBBY -->
+  <main id="lobby-screen" class="lobby-screen flex-1 w-full px-4 py-5 sm:px-6 sm:py-8">
+    <div class="lobby-layout max-w-6xl mx-auto">
+      <section class="lobby-art-panel" aria-label="Seni kartu Kernel Panic">
+        <div class="lobby-art-copy">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] font-mono font-semibold">SYS.CARD.GAME // SURVIVAL</span>
+          <h2 class="mt-5 text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white leading-tight">Jangan sampai kena <span class="text-rose-400">Kernel Panic</span>.</h2>
+          <p class="mt-3 max-w-md text-sm text-slate-400 leading-relaxed">Kelola kartu aksi, gagalkan serangan, dan jadilah proses terakhir yang bertahan.</p>
+        </div>
+        <div class="lobby-art-stage" aria-hidden="true">
+          <img class="lobby-scatter-card" data-lobby-random-card alt="" />
+          <img class="lobby-scatter-card" data-lobby-random-card alt="" />
+          <img class="lobby-scatter-card" data-lobby-random-card alt="" />
+          <img class="lobby-scatter-card" data-lobby-random-card alt="" />
+          <img class="lobby-kernel-card" src="assets/cards/kernel_panic.png" alt="" />
+          <div class="lobby-art-glow"></div>
+        </div>
+        <div class="lobby-art-caption"><span class="w-2 h-2 rounded-full bg-rose-400"></span> SURVIVE THE SYSTEM</div>
+      </section>
+
+      <section class="lobby-menu-panel">
+        <div class="lobby-menu-heading">
+          <span class="text-[10px] font-mono font-bold uppercase tracking-[.25em] text-cyan-300">Main menu</span>
+          <h2 class="mt-1 text-2xl font-extrabold text-white">Pilih permainan</h2>
+        </div>
+        <div class="lobby-menu-options">
+          <button id="btn-menu-vs-ai" type="button" class="lobby-menu-option lobby-menu-primary">
+            <span class="lobby-menu-icon">⚡</span><span class="flex-1 text-left"><strong>Vs AI</strong><small>Main offline melawan AI</small></span><span class="lobby-menu-arrow">›</span>
+          </button>
+          <button id="btn-mode-online" type="button" class="lobby-menu-option">
+            <span class="lobby-menu-icon">⌘</span><span class="flex-1 text-left"><strong>Multiplayer</strong><small>Main bersama pemain lain</small></span><span class="lobby-menu-arrow">›</span>
+          </button>
+          <button id="btn-help-lobby" type="button" class="lobby-menu-option">
+            <span class="lobby-menu-icon">?</span><span class="flex-1 text-left"><strong>Help</strong><small>Aturan dan cara bermain</small></span><span class="lobby-menu-arrow">›</span>
+          </button>
+        </div>
+
+        <div class="lobby-profile-panel">
+          <div class="flex items-center justify-between gap-3 mb-4">
+            <div><span class="text-[10px] font-mono font-bold uppercase tracking-[.2em] text-slate-500">Settings</span><h3 class="mt-1 text-sm font-bold text-white">Profil pemain</h3></div>
+            <span class="text-cyan-300 text-lg" aria-hidden="true">⚙</span>
+          </div>
+          <label class="block text-[10px] font-mono uppercase tracking-wider text-slate-400 font-semibold mb-2" for="player-name-input">Nama pemain</label>
+          <input id="player-name-input" type="text" maxlength="18" placeholder="Nama kamu" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70" />
+          <div class="flex items-center gap-3 mt-3">
+            <div id="player-avatar-preview" class="w-12 h-12 rounded-full border border-slate-600 bg-slate-800 overflow-hidden flex items-center justify-center text-slate-200 font-extrabold shrink-0">KM</div>
+            <div class="flex-1 min-w-0">
+              <button id="btn-pick-avatar" type="button" class="w-full px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-100 transition text-left">Pilih foto profil</button>
+              <p class="mt-1 text-[10px] font-mono text-slate-500 truncate" id="player-avatar-filename">Belum ada gambar dipilih.</p>
+            </div>
+          </div>
+          <input id="player-avatar-input" type="file" accept="image/*" class="hidden" />
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- PENGATURAN VS AI -->
+  <main id="ai-settings-screen" class="ai-settings-screen hidden flex-1 w-full px-4 py-6 sm:px-6 sm:py-10">
+    <div class="w-full max-w-xl mx-auto my-auto bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl animate-slide-up">
+      <button id="btn-ai-settings-back" type="button" class="mb-6 text-xs font-mono text-slate-400 hover:text-white transition">← Kembali ke menu</button>
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[11px] font-mono font-semibold mb-4">GAME MODE // VS AI</div>
+      <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Pengaturan permainan</h2>
+      <p class="text-slate-400 text-sm mt-2 leading-relaxed">Atur jumlah lawan sebelum permainan dimulai.</p>
+      <div class="mt-7">
+        <label class="block text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold mb-3">Jumlah lawan AI</label>
+        <div class="grid grid-cols-3 gap-3" id="bot-count-selector">
+          <button type="button" data-bots="1" class="bot-opt py-3 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:border-cyan-400/60 text-center transition"><div class="text-xl font-bold text-white">1 AI</div><div class="text-[11px] text-slate-400 font-mono">2 Pemain</div></button>
+          <button type="button" data-bots="2" class="bot-opt py-3 px-4 rounded-xl border-2 border-cyan-400 bg-cyan-500/10 text-center transition shadow-sm"><div class="text-xl font-bold text-cyan-300">2 AI</div><div class="text-[11px] text-cyan-200/70 font-mono">3 Pemain</div></button>
+          <button type="button" data-bots="3" class="bot-opt py-3 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:border-cyan-400/60 text-center transition"><div class="text-xl font-bold text-white">3 AI</div><div class="text-[11px] text-slate-400 font-mono">4 Pemain</div></button>
+        </div>
+      </div>
+      <button id="btn-start-game" class="mt-7 w-full py-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm tracking-wide transition shadow-lg shadow-cyan-500/20">Mulai Permainan</button>
+    </div>
+  </main>
+
+  <!-- GAME -->
+  <main id="game-screen" class="hidden w-full flex flex-col px-3 sm:px-6">
+
+    <!-- Tombol aturan -->
+    <div class="flex items-center justify-end gap-3 z-20">
+      <button id="btn-rules-game" title="Help / Aturan" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold font-mono text-slate-100 flex items-center justify-center transition backdrop-blur">
+        ?
+      </button>
+    </div>
+
+    <!-- Tengah Meja: Lawan (samping) + Dek/Discard + Info -->
+    <div class="flex-1 min-h-0 flex items-center justify-between gap-3 sm:gap-6 lg:gap-10 py-2 z-10">
+      <!-- Lawan di samping kiri (avatar bulat + tumpukan kartu tertutup) -->
+      <div class="shrink-0 flex flex-col items-center justify-center gap-3 sm:gap-4 w-[110px] sm:w-[150px] lg:w-[170px]">
+        <div id="bots-container" class="flex flex-col items-center gap-3 sm:gap-4"></div>
+      </div>
+
+      <!-- Dek + Play Zone (tengah, area utama) -->
+      <div class="flex-1 min-w-0 flex items-center justify-center gap-5 sm:gap-10 lg:gap-16">
+        <div class="flex flex-col items-center">
+          <button id="deck-draw-btn" class="relative w-28 sm:w-36 md:w-44 lg:w-48 rounded-xl overflow-hidden bg-slate-900 border border-slate-700 draw-deck-stack transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed" style="aspect-ratio: 5 / 7" title="Klik untuk tarik kartu">
+            <img id="deck-back-img" alt="Dek" draggable="false" class="w-full h-full object-cover block" />
+            <div id="deck-fallback" class="hidden absolute inset-0 flex-col items-center justify-center text-center p-2 border-2 border-dashed border-slate-600 bg-slate-900">
+              <span class="text-[10px] font-mono text-slate-400">asset belum ada</span>
+              <span id="deck-fallback-name" class="text-[10px] font-mono text-slate-500 break-all"></span>
+            </div>
+            <span id="deck-count" class="absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-slate-950/90 border border-slate-600 text-slate-100 text-xs font-mono font-extrabold whitespace-nowrap shadow">0</span>
+          </button>
+        </div>
+
+        <div class="flex flex-col items-center">
+          <div id="play-zone" class="relative rounded-2xl border border-dashed border-slate-700/70 bg-slate-900/20 p-1.5 transition">
+            <div id="discard-pile" class="w-28 sm:w-36 md:w-44 lg:w-48" style="aspect-ratio: 5 / 7"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Info kanan (Kernel Panic risk) -->
+      <div class="shrink-0 w-[110px] sm:w-[150px] lg:w-[170px] flex flex-col items-center justify-center gap-3">
+        <div class="bg-slate-900/85 backdrop-blur-sm border border-slate-700 rounded-2xl p-3 sm:p-4 shadow-lg w-full">
+          <div class="flex items-center justify-between gap-1.5 mb-2">
+            <span class="text-[10px] font-mono font-extrabold uppercase tracking-wider text-slate-400">Kernel Panic Risk</span>
+            <span id="kp-percent" class="text-sm sm:text-base font-black font-mono text-rose-400">0%</span>
+          </div>
+          <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700 mb-2">
+            <div id="kp-risk-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div class="flex items-center justify-between text-[10px] font-mono text-slate-300 font-bold mb-0.5">
+            <span>Kernel Panic di dek</span>
+            <strong id="kp-count-badge" class="text-rose-400">0</strong>
+          </div>
+          <div id="kp-proximity-label" class="text-[10px] font-mono text-emerald-400 leading-tight truncate">Relatif aman</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bawah: Portrait + Kartu Tangan -->
+    <div class="flex items-end gap-3 sm:gap-5 z-20 pt-1">
+      <!-- Portrait Pemain -->
+      <div class="player-portrait-card shrink-0 p-3 flex flex-col items-center gap-1.5 w-[124px] sm:w-[136px]">
+        <div id="player-avatar" class="player-avatar">KM</div>
+        <div class="player-nameplate px-3 py-0.5 rounded-md text-xs font-black tracking-wider uppercase text-center">KAMU</div>
+        <div class="flex items-center gap-1.5 text-[10px] font-mono">
+          <span id="player-status-badge" class="font-bold text-emerald-400">ONLINE</span>
+          <span class="text-slate-500">•</span>
+          <span id="player-card-count" class="font-bold text-slate-300">0</span>
+        </div>
+      </div>
+
+      <!-- Area Kartu Tangan -->
+      <div class="flex-1 min-w-0 flex flex-col items-center">
+        <div id="hand-hint" class="sr-only"></div>
+        <div id="player-hand" class="w-full"></div>
+      </div>
+    </div>
+
+    <!-- Banner Giliran Kamu -->
+    <div id="turn-banner" class="hidden fixed inset-x-0 top-1/2 -translate-y-1/2 z-40 pointer-events-none">
+      <div class="w-full py-4 sm:py-5 bg-gradient-to-r from-transparent via-cyan-400/25 to-transparent border-y border-cyan-400/30 backdrop-blur-[2px] flex items-center justify-center">
+        <span class="text-3xl sm:text-5xl font-black tracking-tight text-cyan-300 uppercase drop-shadow-[0_4px_14px_rgba(0,0,0,0.8)]" style="-webkit-text-stroke: 1px #0f172a;">
+          GILIRAN KAMU!
+        </span>
+      </div>
+    </div>
+  </main>
+
+  <!-- MODAL: KERNEL PANIC 10 DETIK (Manual Defuse) -->
+  <div id="modal-kp-countdown" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border-2 border-rose-500 rounded-3xl p-6 shadow-2xl text-center animate-slide-up">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/15 text-rose-300 text-xs font-mono font-extrabold mb-3">
+        KERNEL PANIC! // <span id="kp-countdown">10</span>s
+      </div>
+      <div id="kp-card-preview" class="w-28 mx-auto mb-3"></div>
+      <h3 class="text-xl font-black text-white">Sistem Terancam Meledak!</h3>
+      <p id="kp-countdown-desc" class="text-xs text-slate-300 mt-1 mb-4">
+        Gunakan kartu <strong>DEBUG / PATCH</strong> sebelum waktu habis!
+      </p>
+      <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mb-5">
+        <div id="kp-countdown-bar" class="h-full bg-rose-500 transition-all duration-100" style="width: 100%"></div>
+      </div>
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-use-defuse" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-emerald-500/20 disabled:bg-slate-800 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed">
+          Gunakan DEBUG / PATCH
+        </button>
+        <button id="btn-accept-panic" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 font-bold text-xs border border-slate-700 transition">
+          Pasrah (Meledak)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PEEK -->
+  <div id="modal-peek" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-slate-900 border border-cyan-500/40 rounded-2xl p-6 shadow-2xl animate-slide-up">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-white font-mono"><span class="text-cyan-400">GIT LOG</span> // 3 Kartu Teratas</h3>
+        <span class="text-[11px] font-mono text-slate-400">Kiri = paling atas</span>
+      </div>
+      <div id="peek-cards-container" class="grid grid-cols-3 gap-3 mb-5"></div>
+      <button id="btn-close-peek" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm transition">Tutup</button>
+    </div>
+  </div>
+
+  <!-- MODAL: DEFUSE -->
+  <div id="modal-defuse" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-emerald-500/40 rounded-2xl p-6 shadow-2xl animate-slide-up">
+      <h3 class="text-lg font-bold text-white">Selipkan kembali <span class="text-rose-400">KERNEL PANIC</span></h3>
+      <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+        Pilih posisi di dek. <strong>0 = paling atas</strong> (ditarik giliran berikutnya), <strong id="defuse-max-label">N = paling bawah</strong>.
+      </p>
+      <div class="mt-5 bg-slate-950/70 border border-slate-800 rounded-xl p-4">
+        <div class="flex justify-between text-xs font-mono text-slate-300 mb-2">
+          <span>Posisi</span>
+          <span id="defuse-pos-display" class="text-cyan-400 font-bold">0 (Paling Atas)</span>
+        </div>
+        <input id="defuse-slider" type="range" min="0" max="0" value="0" class="w-full accent-cyan-400 cursor-pointer" />
+        <div class="flex justify-between gap-2 mt-4">
+          <button type="button" data-preset="top" class="defuse-preset flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-200 border border-slate-700">Atas</button>
+          <button type="button" data-preset="mid" class="defuse-preset flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-200 border border-slate-700">Tengah</button>
+          <button type="button" data-preset="bottom" class="defuse-preset flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-200 border border-slate-700">Bawah</button>
+          <button type="button" data-preset="random" class="defuse-preset flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-200 border border-slate-700">Acak</button>
+        </div>
+      </div>
+      <button id="btn-confirm-defuse" class="mt-5 w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">Sisipkan</button>
+    </div>
+  </div>
+
+  <!-- MODAL: TARGET -->
+  <div id="modal-target" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-amber-500/40 rounded-2xl p-6 shadow-2xl animate-slide-up">
+      <h3 id="target-modal-title" class="text-lg font-bold text-white">Pilih Target AI</h3>
+      <p id="target-modal-desc" class="text-xs text-slate-400 mt-1"></p>
+      <div id="target-list" class="mt-4 space-y-2"></div>
+      <button id="btn-cancel-target" class="mt-4 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition border border-slate-700">Batal</button>
+    </div>
+  </div>
+
+  <!-- MODAL: GIVE CARD -->
+  <div id="modal-give-card" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-slate-900 border border-teal-500/40 rounded-2xl p-6 shadow-2xl animate-slide-up">
+      <h3 id="give-card-title" class="text-lg font-bold text-white">Pilih Kartu untuk Diberikan</h3>
+      <p id="give-card-desc" class="text-xs text-slate-400 mt-1"></p>
+      <div id="give-card-list" class="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[52vh] overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOPE -->
+  <div id="modal-nope" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border-2 border-violet-500 rounded-2xl p-6 shadow-2xl text-center animate-slide-up">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 text-violet-300 text-xs font-mono font-semibold mb-3">
+        REAKSI CEPAT // <span id="nope-countdown">3</span>s
+      </div>
+      <h3 class="text-lg font-bold text-white mb-1">Blokir dengan FIREWALL?</h3>
+      <p id="nope-action-desc" class="text-sm text-slate-300 mb-5"></p>
+      <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-5">
+        <div id="nope-progress" class="h-full bg-violet-500 transition-all duration-100" style="width: 100%"></div>
+      </div>
+      <div class="flex gap-3">
+        <button id="btn-use-nope" class="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm transition">Pakai Nope</button>
+        <button id="btn-skip-nope" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition">Lewati</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ATURAN / HELP -->
+  <div id="modal-rules" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl max-h-[85vh] overflow-y-auto animate-slide-up">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
+        <h3 class="text-lg font-bold text-white font-mono">// Help / Aturan</h3>
+        <button id="btn-close-rules" class="text-slate-400 hover:text-white text-sm font-mono">[X]</button>
+      </div>
+      <ul class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+        <li><strong class="text-cyan-300">Cara main:</strong> Seret kartu ke area tengah untuk memainkannya. Seret kartu ke AI untuk menargetkan (FAVOR / kombo). Klik dek untuk mengambil kartu.</li>
+        <li><strong class="text-rose-400">KERNEL PANIC:</strong> Kalau ditarik, kamu punya 10 detik pakai DEBUG/PATCH. Jika tidak, kamu kalah.</li>
+        <li><strong class="text-emerald-400">DEBUG / PATCH:</strong> Menyelamatkan dari Kernel Panic, lalu kamu selipkan Kernel Panic kembali ke dek.</li>
+        <li><strong class="text-sky-400">SKIP:</strong> Akhiri 1 giliran tanpa menarik kartu.</li>
+        <li><strong class="text-amber-400">ATTACK:</strong> Akhiri giliranmu; lawan berikutnya ambil 2 giliran (bisa menumpuk).</li>
+        <li><strong class="text-violet-400">PEEK:</strong> Lihat 3 kartu teratas dek secara rahasia.</li>
+        <li><strong class="text-indigo-400">SHUFFLE:</strong> Kocok ulang dek.</li>
+        <li><strong class="text-teal-400">FAVOR:</strong> Pilih/seret ke lawan. Lawan memilih sendiri 1 kartu untuk diberikan kepadamu.</li>
+        <li><strong class="text-violet-300">NOPE:</strong> Batalkan kartu aksi (bisa di-Nope balik).</li>
+        <li><strong class="text-slate-200">Kombo 2 kembar:</strong> Seret kartu kombo ke AI target; jika ada pasangannya, 1 kartu acak dicuri dari target.</li>
+      </ul>
+      <a href="Panduan-Kernel-Chaos.pdf" download class="mt-5 block w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/30 text-rose-200 text-center text-sm font-semibold transition">Unduh panduan lengkap (PDF)</a>
+      <div class="mt-5 flex gap-3">
+        <button id="btn-close-rules-2" class="flex-1 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition">Mengerti</button>
+        <button id="btn-restart-game" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-slate-200 hover:text-rose-300 text-sm font-semibold transition border border-slate-700">Reset Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GAME OVER -->
+  <div id="modal-gameover" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-7 shadow-2xl text-center animate-slide-up">
+      <img id="gameover-img" alt="" class="hidden mx-auto mb-4 max-h-48 object-contain" />
+      <h2 id="gameover-title" class="text-2xl font-extrabold text-white">Permainan Selesai</h2>
+      <p id="gameover-desc" class="text-sm text-slate-300 mt-2 mb-6"></p>
+      <div class="flex gap-3">
+        <button id="btn-play-again" class="flex-1 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm transition">Main Lagi</button>
+        <button id="btn-back-setup" class="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition">Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: COMING SOON -->
+  <div id="modal-coming-soon" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl text-center animate-slide-up">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[11px] font-mono font-semibold mb-3">COMING SOON</div>
+      <h3 class="text-xl font-extrabold text-white">Mode Online</h3>
+      <p class="text-sm text-slate-400 mt-2">Multiplayer online sedang disiapkan. Untuk sekarang mainkan mode Vs AI dulu.</p>
+      <button id="btn-close-coming-soon" class="mt-5 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-sm border border-slate-700 transition">Oke</button>
+    </div>
+  </div>
+
+</body>
+</html>
