@@ -59,7 +59,7 @@
           </button>
           <button id="btn-mode-online" type="button" class="lobby-menu-option">
             <span class="lobby-menu-icon"><img src="assets/ui/icon-online.svg" alt="" class="lobby-menu-icon-img" draggable="false" /></span><span class="flex-1 text-left"><strong>Multiplayer</strong></span><span class="lobby-menu-arrow"><img src="assets/ui/icon-chevron-right.svg" alt="" class="lobby-menu-arrow-img" draggable="false" /></span>
-          </button>
+          </button>z
           <button id="btn-help-lobby" type="button" class="lobby-menu-option">
             <span class="lobby-menu-icon"><img src="assets/ui/icon-help.svg" alt="" class="lobby-menu-icon-img" draggable="false" /></span><span class="flex-1 text-left"><strong>Cara main</strong></span><span class="lobby-menu-arrow"><img src="assets/ui/icon-chevron-right.svg" alt="" class="lobby-menu-arrow-img" draggable="false" /></span>
           </button>
@@ -75,8 +75,7 @@
               <img src="assets/ui/icon-settings.svg" alt="" class="w-5 h-5 opacity-80" aria-hidden="true" draggable="false" />
             </div>
           </div>
-          <input id="player-name-input" type="text" maxlength="18" placeholder="Masukkan nama (wajib)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70" />
-          <p id="player-name-error" class="mt-2 text-[11px] text-rose-300 hidden">Nama wajib diisi.</p>
+          <input id="player-name-input" type="text" maxlength="18" placeholder="Nama kamu" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70" />
           <div class="flex items-center gap-3 mt-3">
             <div id="player-avatar-preview" class="w-11 h-11 rounded-full border border-slate-600 bg-slate-800 overflow-hidden flex items-center justify-center shrink-0">
               <img id="player-avatar-preview-img" src="assets/ui/avatar-default.svg" alt="Avatar pemain" class="w-full h-full object-cover block" draggable="false" />
@@ -91,6 +90,33 @@
       </section>
     </div>
   </main>
+
+  <!-- STORY INTRO (muncul tiap masuk/refresh) -->
+  <div id="story-overlay" class="hidden fixed inset-0 z-[70]">
+    <div class="story-backdrop"></div>
+    <div class="story-stage">
+      <button id="btn-story-skip" type="button" class="story-skip-btn">Lewati</button>
+
+      <div class="story-actors" aria-hidden="true">
+        <img id="story-char-left" class="story-char is-left" src="assets/story/char1-neutral.png" alt="" />
+        <img id="story-char-right" class="story-char is-right is-dim" src="assets/story/char2-neutral.png" alt="" />
+      </div>
+
+      <div class="story-dialog-wrap">
+        <div class="story-dialog-box">
+          <div class="story-dialog-meta">
+            <span id="story-speaker" class="story-speaker">Daemon</span>
+            <span id="story-step" class="story-step">1/4</span>
+          </div>
+          <p id="story-text" class="story-text"></p>
+          <div class="story-actions">
+            <span class="story-hint">Klik untuk lanjut</span>
+            <button id="btn-story-next" type="button" class="story-next-btn">Lanjut</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- PENGATURAN VS AI -->
   <main id="ai-settings-screen" class="ai-settings-screen hidden flex-1 w-full px-4 py-6 sm:px-6 sm:py-10">
@@ -353,8 +379,6 @@
       <button id="btn-close-coming-soon" class="mt-5 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-sm border border-slate-700 transition">Oke</button>
     </div>
   </div>
-
-
 
 </body>
 </html>
