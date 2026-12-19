@@ -27,16 +27,6 @@ window.Game = window.Game || {};
       audioOn: 'ui/icon-audio-on.svg',
       audioOff: 'ui/icon-audio-off.svg',
     },
-    story: {
-      char1: {
-        neutral: 'story/char1-neutral.png',
-        talk: 'story/char1-talk.png',
-      },
-      char2: {
-        neutral: 'story/char2-neutral.png',
-        talk: 'story/char2-talk.png',
-      },
-    },
     audio: {
       // Letakkan file musik lokal di assets/audio/ (lihat PANDUAN_ASSET_STORY_AUDIO.md)
       lobby: 'audio/lobby.mp3',
@@ -70,8 +60,6 @@ window.Game = window.Game || {};
     { name: 'AI Kernel', avatar: 'ui/bot-kernel.svg' },
     { name: 'AI Byte', avatar: 'ui/bot-byte.svg' },
   ];
-
-  G.FIREBASE_CONFIG = window.KC_FIREBASE_CONFIG || null;
 
   G.normalizePlayerName = (name) => String(name || '').trim().replace(/\s+/g, ' ').slice(0, 18);
   G.isValidPlayerName = (name) => {

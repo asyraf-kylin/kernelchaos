@@ -3,9 +3,11 @@
 Dokumen ini untuk menyiapkan aset **intro story (2 karakter dialog)** dan **musik**.
 Cocok untuk dilempar ke AI image generator / AI assistant lain.
 
+Catatan: dialog pembuka saat ini sudah dinonaktifkan dan tidak muncul di game. Bagian story di bawah disimpan sebagai panduan aset jika fitur intro dipakai lagi nanti.
+
 ---
 
-## 1) Story Intro (muncul setiap masuk / refresh)
+## 1) Aset Story Intro (saat ini tidak aktif)
 
 Saat web dibuka/refresh, akan muncul overlay dialog 2 karakter sebelum masuk lobby.
 Aset saat ini memakai placeholder:
@@ -163,4 +165,4 @@ audio: {
 - [ ] `assets/audio/lobby.ogg` bisa diputar di lobby
 - [ ] `assets/audio/game.ogg` bisa diputar saat mulai game
 - [ ] Toggle audio berfungsi
-- [ ] Story muncul setiap refresh/masuk web
+- [ ] Jika intro diaktifkan kembali, story muncul saat refresh/masuk web

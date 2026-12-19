@@ -810,270 +810,6 @@
     });
   });
 
-  // ---------- MULTIPLAYER (LOBBY) ----------
-  const MP = {
-    connected: false,
-    playerId: '',
-    room: null,
-    auth: null,
-    db: null,
-    roomRef: null,
-    roomListener: null,
-    slotRef: null,
-    slotIndex: -1,
-    connectionRef: null,
-  };
-  function mpSetStatus(msg, isError = false) {
-    const st = $('mp-status');
-    const er = $('mp-error');
-    if (er) { er.textContent = isError ? msg : ''; er.classList.toggle('hidden', !isError); }
-    if (st) st.textContent = isError ? '' : (msg || '');
-  }
-  function mpShowMenu() {
-    $('mp-menu-panel')?.classList.remove('hidden');
-    $('mp-room-panel')?.classList.add('hidden');
-  }
-  function mpShowRoom() {
-    $('mp-menu-panel')?.classList.add('hidden');
-    $('mp-room-panel')?.classList.remove('hidden');
-  }
-  function renderMpRoom() {
-    const room = MP.room;
-    if (!room) { mpShowMenu(); return; }
-    mpShowRoom();
-    const codeEl = $('mp-room-code');
-    const countEl = $('mp-room-count');
-    const list = $('mp-player-list');
-    if (codeEl) codeEl.textContent = room.code || '-----';
-    if (countEl) countEl.textContent = `${room.players?.length || 0}/4`;
-    if (list) {
-      list.innerHTML = '';
-      (room.players || []).forEach((p) => {
-        const row = document.createElement('div');
-        row.className = 'flex items-center gap-3 px-3 py-2 rounded-xl bg-slate-950/50 border border-slate-800';
-        const avatar = document.createElement('div');
-        avatar.className = 'w-9 h-9 rounded-full border border-slate-700 bg-slate-800 overflow-hidden flex items-center justify-center shrink-0';
-        if (p.avatar) {
-          const img = document.createElement('img');
-          img.src = p.avatar;
-          img.alt = p.name || 'Pemain';
-          img.className = 'w-full h-full object-cover';
-          img.onerror = () => { avatar.textContent = (p.name || '?').slice(0,2).toUpperCase(); };
-          avatar.appendChild(img);
-        } else {
-          avatar.textContent = (p.name || '?').replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase() || '?';
-          avatar.classList.add('text-[11px]','font-bold','text-slate-200');
-        }
-        const meta = document.createElement('div');
-        meta.className = 'min-w-0 flex-1';
-        const name = document.createElement('p');
-        name.className = 'text-sm font-semibold text-slate-100 truncate';
-        name.textContent = p.name || 'Pemain';
-        const sub = document.createElement('p');
-        sub.className = 'text-[10px] font-mono text-slate-500';
-        sub.textContent = p.isHost ? 'Host' : 'Pemain';
-        meta.appendChild(name); meta.appendChild(sub);
-        row.appendChild(avatar); row.appendChild(meta);
-        if (p.isHost) {
-          const badge = document.createElement('span');
-          badge.className = 'px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[10px] font-mono font-bold';
-          badge.textContent = 'HOST';
-          row.appendChild(badge);
-        }
-        list.appendChild(row);
-      });
-    }
-  }
-  const MP_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  function makeMpCode() {
-    let code = '';
-    for (let i = 0; i < 5; i++) code += MP_CODE_CHARS[Math.floor(Math.random() * MP_CODE_CHARS.length)];
-    return code;
-  }
-  async function ensureMpFirebase() {
-    if (MP.auth && MP.db && MP.auth.currentUser) return MP.auth.currentUser;
-    const cfg = window.Game.FIREBASE_CONFIG;
-    if (!cfg || !cfg.apiKey || cfg.apiKey === 'ISI_API_KEY' || !cfg.databaseURL || cfg.databaseURL === 'ISI_DATABASE_URL') {
-      throw new Error('Firebase belum disetel. Isi konfigurasi di js/firebase-config.js.');
-    }
-    if (typeof firebase === 'undefined') throw new Error('Firebase SDK gagal dimuat. Periksa koneksi internet.');
-    if (!firebase.apps.length) firebase.initializeApp(cfg);
-    MP.auth = firebase.auth();
-    MP.db = firebase.database();
-    if (!MP.connectionRef) {
-      MP.connectionRef = MP.db.ref('.info/connected');
-      MP.connectionRef.on('value', (snapshot) => {
-        MP.connected = snapshot.val() === true;
-        if (MP.connected && MP.room) mpSetStatus(`Terhubung ke room ${MP.room.code}.`);
-        else if (!MP.connected && MP.room) mpSetStatus('Koneksi terputus. Mencoba menyambung kembali...');
-      });
-    }
-    if (!MP.auth.currentUser) {
-      const restoredUser = await new Promise((resolve, reject) => {
-        const unsubscribe = MP.auth.onAuthStateChanged((user) => {
-          unsubscribe();
-          resolve(user);
-        }, reject);
-      });
-      if (!restoredUser) await MP.auth.signInAnonymously();
-    }
-    MP.playerId = MP.auth.currentUser.uid;
-    localStorage.setItem('kc_mp_player_id', MP.playerId);
-    return MP.auth.currentUser;
-  }
-  function playerRecord(name) {
-    return {
-      uid: MP.playerId,
-      name: window.Game.normalizePlayerName(name),
-      avatar: runtime.playerAvatar || '',
-      joinedAt: Date.now(),
-    };
-  }
-  function listenMpRoom(code, slotIndex) {
-    if (MP.roomRef && MP.roomListener) MP.roomRef.off('value', MP.roomListener);
-    MP.roomRef = MP.db.ref(`rooms/${code}`);
-    MP.slotIndex = slotIndex;
-    MP.slotRef = MP.roomRef.child(`slots/slot${slotIndex}`);
-    MP.roomListener = (snapshot) => {
-      const data = snapshot.val();
-      if (!data) {
-        MP.room = null;
-        MP.roomRef = null;
-        MP.slotRef = null;
-        MP.slotIndex = -1;
-        localStorage.removeItem('kc_mp_room_code');
-        mpShowMenu();
-        return;
-      }
-      const players = Object.values(data.slots || {}).filter(Boolean).map((p) => ({
-        id: p.uid,
-        name: p.name,
-        avatar: p.avatar || '',
-      }));
-      if (!players.some((p) => p.id === MP.playerId)) {
-        MP.room = null;
-        MP.roomRef = null;
-        MP.slotRef = null;
-        MP.slotIndex = -1;
-        localStorage.removeItem('kc_mp_room_code');
-        mpShowMenu();
-        mpSetStatus('Kamu sudah keluar dari lobby.', true);
-        return;
-      }
-      MP.room = {
-        code: data.code || code,
-        players: players.map((p, index) => ({ ...p, isHost: index === 0 })),
-      };
-      renderMpRoom();
-      if (MP.connected) mpSetStatus(`Room ${MP.room.code} aktif.`);
-    };
-    MP.roomRef.on('value', MP.roomListener, (error) => mpSetStatus(error.message || 'Gagal membaca lobby.', true));
-    localStorage.setItem('kc_mp_room_code', code);
-  }
-  async function reserveSlot(roomRef, player, slotIndex) {
-    const slotRef = roomRef.child(`slots/slot${slotIndex}`);
-    const result = await slotRef.transaction((current) => {
-      if (current && current.uid !== MP.playerId) return;
-      return player;
-    }, undefined, false);
-    if (!result.committed) return false;
-    await slotRef.onDisconnect().remove();
-    return true;
-  }
-  async function mpCreateRoom() {
-    const name = requirePlayerName();
-    if (!name) { mpSetStatus('Isi nama dulu sebelum buat lobby.', true); return; }
-    mpSetStatus('Menghubungkan ke Firebase...');
-    await ensureMpFirebase();
-    mpSetStatus('Membuat lobby...');
-    const player = playerRecord(name);
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const code = makeMpCode();
-      const roomRef = MP.db.ref(`rooms/${code}`);
-      const createdAt = Date.now();
-      const result = await roomRef.transaction((current) => current === null ? {
-        code,
-        hostId: MP.playerId,
-        createdAt,
-        slots: { slot0: player },
-      } : undefined, undefined, false);
-      if (!result.committed) continue;
-      const slotRef = roomRef.child('slots/slot0');
-      await slotRef.onDisconnect().remove();
-      listenMpRoom(code, 0);
-      mpSetStatus(`Lobby dibuat. Kode: ${code}`);
-      return;
-    }
-    throw new Error('Gagal membuat kode lobby. Coba lagi.');
-  }
-  async function mpJoinRoom() {
-    const name = requirePlayerName();
-    if (!name) { mpSetStatus('Isi nama dulu sebelum masuk room.', true); return; }
-    const code = String($('mp-code-input')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-    if (!code) { mpSetStatus('Kode room wajib diisi.', true); $('mp-code-input')?.focus(); return; }
-    mpSetStatus('Menghubungkan ke Firebase...');
-    await ensureMpFirebase();
-    mpSetStatus(`Masuk ke room ${code}...`);
-    const roomRef = MP.db.ref(`rooms/${code}`);
-    const snapshot = await roomRef.once('value');
-    const room = snapshot.val();
-    if (!room) { mpSetStatus('Room tidak ditemukan.', true); return; }
-    const slots = room.slots || {};
-    const existingIndex = Object.entries(slots).find(([, p]) => p?.uid === MP.playerId)?.[0];
-    let reservedIndex = existingIndex ? Number(existingIndex.replace('slot', '')) : -1;
-    const player = playerRecord(name);
-    if (reservedIndex >= 0) {
-      await reserveSlot(roomRef, player, reservedIndex);
-    } else {
-      for (let i = 0; i < 4; i++) {
-        if (slots[`slot${i}`]) continue;
-        if (await reserveSlot(roomRef, player, i)) { reservedIndex = i; break; }
-      }
-    }
-    if (reservedIndex < 0) { mpSetStatus('Room penuh (maks 4 pemain).', true); return; }
-    listenMpRoom(code, reservedIndex);
-    mpSetStatus(`Berhasil masuk room ${code}.`);
-  }
-  async function mpLeaveRoom() {
-    if (MP.slotRef) {
-      try {
-        await MP.slotRef.onDisconnect().cancel();
-        await MP.slotRef.remove();
-      } catch (error) {
-        if (MP.connected) throw error;
-      }
-      const roomRef = MP.roomRef;
-      if (roomRef) {
-        const snapshot = await roomRef.once('value');
-        if (!Object.values(snapshot.val()?.slots || {}).some(Boolean)) await roomRef.remove();
-        if (MP.roomListener) roomRef.off('value', MP.roomListener);
-      }
-    }
-    MP.room = null;
-    MP.roomRef = null;
-    MP.roomListener = null;
-    MP.slotRef = null;
-    MP.slotIndex = -1;
-    localStorage.removeItem('kc_mp_room_code');
-    mpShowMenu();
-    mpSetStatus('Kamu keluar dari lobby.');
-  }
-  function openMultiplayerMenu() {
-    const name = requirePlayerName();
-    if (!name) return;
-    $('lobby-screen').classList.add('hidden');
-    $('ai-settings-screen').classList.add('hidden');
-    $('mp-screen').classList.remove('hidden');
-    $('mp-screen').classList.add('flex');
-    if (MP.room) renderMpRoom(); else mpShowMenu();
-    mpSetStatus(MP.room ? `Room ${MP.room.code} aktif.` : 'Pilih buat lobby atau masukkan kode room.');
-    ensureMpFirebase().then(() => {
-      const savedCode = localStorage.getItem('kc_mp_room_code');
-      if (!MP.room && savedCode) mpSetStatus(`Hubungkan kembali ke lobby ${savedCode} dengan kodenya.`);
-      else mpSetStatus(MP.room ? `Room ${MP.room.code} aktif.` : 'Terhubung. Pilih buat lobby atau masukkan kode room.');
-    }).catch((error) => mpSetStatus(error.message || 'Gagal terhubung ke Firebase.', true));
-  }
-
   $('btn-menu-vs-ai').addEventListener('click', () => {
     if (!requirePlayerName()) return;
     $('lobby-screen').classList.add('hidden');
@@ -1100,8 +836,6 @@
     document.body.classList.remove('in-game');
     $('game-screen').classList.add('hidden');
     $('ai-settings-screen').classList.add('hidden');
-    $('mp-screen')?.classList.add('hidden');
-    $('mp-screen')?.classList.remove('flex');
     $('lobby-screen').classList.remove('hidden');
     if (window.Game.Audio) window.Game.Audio.play('lobby');
   });
@@ -1188,103 +922,17 @@
   setupDragAndDrop();
   G.handlePlayerCardClick = handlePlayerCardClick;
 
-  // ---------- STORY INTRO (muncul tiap masuk/refresh) ----------
-  const STORY_LINES = [
-    { speaker: 'Daemon', side: 'left',  mood: 'talk',    text: 'Sistem mulai nggak stabil. Kernel Panic bisa muncul kapan saja dari dalam dek.' },
-    { speaker: 'Glitch', side: 'right', mood: 'talk',    text: 'Bagus. Satu salah tarik, dan prosesmu langsung tumbang.' },
-    { speaker: 'Daemon', side: 'left',  mood: 'neutral', text: 'Gunakan kartu aksi dengan cerdas. Simpan Patch untuk saat terburuk.' },
-    { speaker: 'Glitch', side: 'right', mood: 'neutral', text: 'Coba saja bertahan. Aku tunggu di meja.' },
-  ];
-  let storyIndex = 0;
-  let storyActive = false;
-
-  function storySrc(charKey, mood) {
-    const cfg = ASSETS.story?.[charKey];
-    if (!cfg) return '';
-    if (typeof cfg === 'string') return assetUrl(cfg);
-    const file = cfg[mood] || cfg.neutral || cfg.talk || '';
-    return file ? assetUrl(file) : '';
+  // Online mode (coming soon)
+  const onlineBtn = $('btn-mode-online');
+  const comingSoon = $('modal-coming-soon');
+  const closeComingSoon = $('btn-close-coming-soon');
+  if (onlineBtn && comingSoon) {
+    onlineBtn.addEventListener('click', () => comingSoon.classList.remove('hidden'));
   }
-
-  function renderStoryLine() {
-    const line = STORY_LINES[storyIndex];
-    if (!line) return;
-    const speaker = $('story-speaker');
-    const text = $('story-text');
-    const step = $('story-step');
-    const left = $('story-char-left');
-    const right = $('story-char-right');
-    const next = $('btn-story-next');
-    const leftMood = line.side === 'left' ? (line.mood || 'talk') : 'neutral';
-    const rightMood = line.side === 'right' ? (line.mood || 'talk') : 'neutral';
-    if (speaker) {
-      speaker.textContent = line.speaker;
-      speaker.className = 'story-speaker' + (line.side === 'right' ? ' is-right' : '');
-    }
-    if (text) text.textContent = line.text;
-    if (step) step.textContent = `${storyIndex + 1}/${STORY_LINES.length}`;
-    if (left) {
-      left.className = 'story-char is-left ' + (line.side === 'left' ? 'is-active' : 'is-dim');
-      const src = storySrc('char1', leftMood);
-      if (src && left.getAttribute('src') !== src) left.src = src;
-    }
-    if (right) {
-      right.className = 'story-char is-right ' + (line.side === 'right' ? 'is-active' : 'is-dim');
-      const src = storySrc('char2', rightMood);
-      if (src && right.getAttribute('src') !== src) right.src = src;
-    }
-    if (next) next.textContent = storyIndex >= STORY_LINES.length - 1 ? 'Mulai' : 'Lanjut';
+  if (closeComingSoon && comingSoon) {
+    closeComingSoon.addEventListener('click', () => comingSoon.classList.add('hidden'));
+    comingSoon.addEventListener('click', (e) => { if (e.target === comingSoon) comingSoon.classList.add('hidden'); });
   }
-
-  function openStoryIntro() {
-    const overlay = $('story-overlay');
-    if (!overlay) return;
-    storyIndex = 0;
-    storyActive = true;
-    renderStoryLine();
-    overlay.classList.remove('hidden');
-  }
-
-  function closeStoryIntro() {
-    const overlay = $('story-overlay');
-    if (overlay) overlay.classList.add('hidden');
-    storyActive = false;
-    // coba mulai musik lobby setelah interaksi user
-    G.Audio && G.Audio.unlockAndPlay('lobby');
-  }
-
-  function advanceStory() {
-    if (!storyActive) return;
-    if (storyIndex >= STORY_LINES.length - 1) { closeStoryIntro(); return; }
-    storyIndex += 1;
-    renderStoryLine();
-  }
-
-  const storyNext = $('btn-story-next');
-  const storySkip = $('btn-story-skip');
-  const storyBox = document.querySelector('.story-dialog-box');
-  if (storyNext) storyNext.addEventListener('click', (e) => { e.stopPropagation(); advanceStory(); });
-  if (storySkip) storySkip.addEventListener('click', (e) => { e.stopPropagation(); closeStoryIntro(); });
-  if (storyBox) storyBox.addEventListener('click', () => advanceStory());
-
-  // Multiplayer menu buttons
-  const btnOnline = $('btn-mode-online');
-  if (btnOnline) btnOnline.addEventListener('click', openMultiplayerMenu);
-  $('btn-mp-back')?.addEventListener('click', () => {
-    $('mp-screen').classList.add('hidden');
-    $('mp-screen').classList.remove('flex');
-    $('lobby-screen').classList.remove('hidden');
-  });
-  $('btn-mp-create')?.addEventListener('click', () => { mpCreateRoom().catch((e)=>mpSetStatus(String(e?.message||e), true)); });
-  $('btn-mp-join')?.addEventListener('click', () => { mpJoinRoom().catch((e)=>mpSetStatus(String(e?.message||e), true)); });
-  $('mp-code-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); mpJoinRoom().catch((err)=>mpSetStatus(String(err?.message||err), true)); } });
-  $('btn-mp-copy-code')?.addEventListener('click', async () => {
-    const code = MP.room?.code || $('mp-room-code')?.textContent || '';
-    if (!code || code === '-----') return;
-    try { await navigator.clipboard.writeText(code); mpSetStatus(`Kode ${code} disalin.`); }
-    catch (_) { mpSetStatus('Gagal menyalin kode. Salin manual.', true); }
-  });
-  $('btn-mp-leave')?.addEventListener('click', () => { mpLeaveRoom().catch((e)=>mpSetStatus(String(e?.message||e), true)); });
 
   // ---------- AUDIO (musik lokal, no-autoplay paksa) ----------
   G.Audio = (() => {
@@ -1362,8 +1010,6 @@
     document.body.classList.remove('in-game');
     $('game-screen').classList.add('hidden');
     $('ai-settings-screen').classList.add('hidden');
-    $('mp-screen')?.classList.add('hidden');
-    $('mp-screen')?.classList.remove('flex');
     $('lobby-screen').classList.remove('hidden');
     G.Audio && G.Audio.play('lobby');
   });
@@ -1383,12 +1029,4 @@
   lobbyCardImgs.forEach((img, index) => { img.src = assetUrl(ASSETS.cards[lobbyCardTypes[index % lobbyCardTypes.length]]); });
   setupDeckArt();
 
-  // Sync story image sources from constants (mudah diganti)
-  const storyLeft = $('story-char-left');
-  const storyRight = $('story-char-right');
-  if (storyLeft) { const s = storySrc('char1', 'neutral'); if (s) storyLeft.src = s; }
-  if (storyRight) { const s = storySrc('char2', 'neutral'); if (s) storyRight.src = s; }
-
-  // Story muncul setiap masuk/refresh
-  openStoryIntro();
 })();
