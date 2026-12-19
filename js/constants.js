@@ -28,8 +28,14 @@ window.Game = window.Game || {};
       audioOff: 'ui/icon-audio-off.svg',
     },
     story: {
-      char1: 'story/char1.svg', // Daemon (ganti dengan PNG transparan nanti)
-      char2: 'story/char2.svg', // Glitch
+      char1: {
+        neutral: 'story/char1-neutral.png',
+        talk: 'story/char1-talk.png',
+      },
+      char2: {
+        neutral: 'story/char2-neutral.png',
+        talk: 'story/char2-talk.png',
+      },
     },
     audio: {
       // Letakkan file musik lokal di assets/audio/ (lihat PANDUAN_ASSET_STORY_AUDIO.md)
@@ -65,9 +71,19 @@ window.Game = window.Game || {};
     { name: 'AI Byte', avatar: 'ui/bot-byte.svg' },
   ];
 
+  // URL server multiplayer (Render). Kosongkan untuk lokal: http://localhost:3000
+  G.MULTIPLAYER_SERVER = localStorage.getItem('kc_mp_server') || 'https://kernel-chaos-server.onrender.com';
+
+  G.normalizePlayerName = (name) => String(name || '').trim().replace(/\s+/g, ' ').slice(0, 18);
+  G.isValidPlayerName = (name) => {
+    const n = G.normalizePlayerName(name).toLowerCase().replace(/\s+/g, '');
+    return !!n && n !== 'kamu';
+  };
+
+  const storedName = G.normalizePlayerName(localStorage.getItem('ie_player_name') || '');
   G.runtime = {
     selectedBotCount: 2,
-    playerName: localStorage.getItem('ie_player_name') || 'Kamu',
+    playerName: G.isValidPlayerName(storedName) ? storedName : '',
     playerAvatar: localStorage.getItem('ie_player_avatar') || '',
     uidCounter: 1,
     gameToken: 0,

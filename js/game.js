@@ -49,10 +49,10 @@
     runtime.lastTurnPlayerId = null;
     runtime.dragCardUid = null;
 
-    // ambil profil pemain dari lobby
+    // ambil profil pemain dari lobby (sudah divalidasi)
     const nameInput = $('player-name-input');
-    const pickedName = (nameInput ? nameInput.value : runtime.playerName || '').trim();
-    runtime.playerName = pickedName || 'Kamu';
+    const pickedName = (window.Game.normalizePlayerName ? window.Game.normalizePlayerName(nameInput ? nameInput.value : runtime.playerName || '') : (nameInput ? nameInput.value : runtime.playerName || '').trim());
+    runtime.playerName = (window.Game.isValidPlayerName && window.Game.isValidPlayerName(pickedName)) ? pickedName : (runtime.playerName || 'Player');
     localStorage.setItem('ie_player_name', runtime.playerName);
 
     document.body.classList.add('in-game');
@@ -810,7 +810,169 @@
     });
   });
 
+  // ---------- MULTIPLAYER (LOBBY) ----------
+  const MP = { socket: null, connected: false, playerId: localStorage.getItem('kc_mp_player_id') || '', room: null };
+  function mpSetStatus(msg, isError = false) {
+    const st = $('mp-status');
+    const er = $('mp-error');
+    if (er) { er.textContent = isError ? msg : ''; er.classList.toggle('hidden', !isError); }
+    if (st) st.textContent = isError ? '' : (msg || '');
+  }
+  function mpShowMenu() {
+    $('mp-menu-panel')?.classList.remove('hidden');
+    $('mp-room-panel')?.classList.add('hidden');
+  }
+  function mpShowRoom() {
+    $('mp-menu-panel')?.classList.add('hidden');
+    $('mp-room-panel')?.classList.remove('hidden');
+  }
+  function renderMpRoom() {
+    const room = MP.room;
+    if (!room) { mpShowMenu(); return; }
+    mpShowRoom();
+    const codeEl = $('mp-room-code');
+    const countEl = $('mp-room-count');
+    const list = $('mp-player-list');
+    if (codeEl) codeEl.textContent = room.code || '-----';
+    if (countEl) countEl.textContent = `${room.players?.length || 0}/4`;
+    if (list) {
+      list.innerHTML = '';
+      (room.players || []).forEach((p) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-3 px-3 py-2 rounded-xl bg-slate-950/50 border border-slate-800';
+        const avatar = document.createElement('div');
+        avatar.className = 'w-9 h-9 rounded-full border border-slate-700 bg-slate-800 overflow-hidden flex items-center justify-center shrink-0';
+        if (p.avatar) {
+          const img = document.createElement('img');
+          img.src = p.avatar;
+          img.alt = p.name || 'Pemain';
+          img.className = 'w-full h-full object-cover';
+          img.onerror = () => { avatar.textContent = (p.name || '?').slice(0,2).toUpperCase(); };
+          avatar.appendChild(img);
+        } else {
+          avatar.textContent = (p.name || '?').replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase() || '?';
+          avatar.classList.add('text-[11px]','font-bold','text-slate-200');
+        }
+        const meta = document.createElement('div');
+        meta.className = 'min-w-0 flex-1';
+        const name = document.createElement('p');
+        name.className = 'text-sm font-semibold text-slate-100 truncate';
+        name.textContent = p.name || 'Pemain';
+        const sub = document.createElement('p');
+        sub.className = 'text-[10px] font-mono text-slate-500';
+        sub.textContent = p.isHost ? 'Host' : 'Pemain';
+        meta.appendChild(name); meta.appendChild(sub);
+        row.appendChild(avatar); row.appendChild(meta);
+        if (p.isHost) {
+          const badge = document.createElement('span');
+          badge.className = 'px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[10px] font-mono font-bold';
+          badge.textContent = 'HOST';
+          row.appendChild(badge);
+        }
+        list.appendChild(row);
+      });
+    }
+  }
+  function getMpServerUrl() {
+    const cfg = (window.Game && window.Game.MULTIPLAYER_SERVER) ? String(window.Game.MULTIPLAYER_SERVER).trim() : '';
+    if (cfg) return cfg.replace(/\/$/, '');
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') return 'http://localhost:3000';
+    return 'https://kernel-chaos-server.onrender.com';
+  }
+  function ensureMpSocket() {
+    if (MP.socket) return MP.socket;
+    if (typeof io === 'undefined') {
+      mpSetStatus('Socket.IO belum termuat. Cek koneksi/CDN.', true);
+      return null;
+    }
+    const url = getMpServerUrl();
+    mpSetStatus('Menghubungkan ke server...');
+    const socket = io(url, {
+      transports: ['websocket', 'polling'],
+      auth: { playerId: MP.playerId || undefined },
+    });
+    MP.socket = socket;
+    socket.on('connect', () => {
+      MP.connected = true;
+      mpSetStatus(MP.room ? `Terhubung ke room ${MP.room.code}.` : 'Terhubung ke server.');
+    });
+    socket.on('disconnect', () => {
+      MP.connected = false;
+      mpSetStatus('Terputus dari server. Coba lagi.', true);
+    });
+    socket.on('connect_error', () => {
+      MP.connected = false;
+      mpSetStatus('Gagal terhubung ke server multiplayer (server mungkin sedang sleep).', true);
+    });
+    socket.on('room:update', (room) => {
+      MP.room = room;
+      renderMpRoom();
+      if (room?.code) mpSetStatus(`Room ${room.code} aktif.`);
+    });
+    return socket;
+  }
+  function mpEmit(event, payload) {
+    return new Promise((resolve) => {
+      const socket = ensureMpSocket();
+      if (!socket) return resolve({ ok: false, error: 'Socket tidak tersedia.' });
+      let done = false;
+      const timer = setTimeout(() => { if (done) return; done = true; resolve({ ok: false, error: 'Server tidak merespons (mungkin cold start). Coba lagi.' }); }, 12000);
+      socket.emit(event, payload, (res) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(res || { ok: false, error: 'Respons server tidak valid.' });
+      });
+    });
+  }
+  async function mpCreateRoom() {
+    const name = requirePlayerName();
+    if (!name) { mpSetStatus('Isi nama dulu sebelum buat lobby.', true); return; }
+    const socket = ensureMpSocket();
+    if (!socket) return;
+    mpSetStatus('Membuat lobby...');
+    const res = await mpEmit('room:create', { name, avatar: runtime.playerAvatar || '' });
+    if (!res.ok) { mpSetStatus(res.error || 'Gagal membuat lobby.', true); return; }
+    if (res.playerId) { MP.playerId = res.playerId; localStorage.setItem('kc_mp_player_id', MP.playerId); }
+    MP.room = res.room;
+    renderMpRoom();
+    mpSetStatus(`Lobby dibuat. Kode: ${res.room.code}`);
+  }
+  async function mpJoinRoom() {
+    const name = requirePlayerName();
+    if (!name) { mpSetStatus('Isi nama dulu sebelum masuk room.', true); return; }
+    const code = String($('mp-code-input')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    if (!code) { mpSetStatus('Kode room wajib diisi.', true); $('mp-code-input')?.focus(); return; }
+    const socket = ensureMpSocket();
+    if (!socket) return;
+    mpSetStatus(`Masuk ke room ${code}...`);
+    const res = await mpEmit('room:join', { code, name, avatar: runtime.playerAvatar || '' });
+    if (!res.ok) { mpSetStatus(res.error || 'Gagal masuk room.', true); return; }
+    if (res.playerId) { MP.playerId = res.playerId; localStorage.setItem('kc_mp_player_id', MP.playerId); }
+    MP.room = res.room;
+    renderMpRoom();
+    mpSetStatus(`Berhasil masuk room ${res.room.code}.`);
+  }
+  async function mpLeaveRoom() {
+    if (MP.socket && MP.connected) await mpEmit('room:leave', {});
+    MP.room = null;
+    mpShowMenu();
+    mpSetStatus('Kamu keluar dari lobby.');
+  }
+  function openMultiplayerMenu() {
+    const name = requirePlayerName();
+    if (!name) return;
+    $('lobby-screen').classList.add('hidden');
+    $('ai-settings-screen').classList.add('hidden');
+    $('mp-screen').classList.remove('hidden');
+    $('mp-screen').classList.add('flex');
+    if (MP.room) renderMpRoom(); else mpShowMenu();
+    mpSetStatus(MP.room ? `Room ${MP.room.code} aktif.` : 'Pilih buat lobby atau masukkan kode room.');
+    ensureMpSocket();
+  }
+
   $('btn-menu-vs-ai').addEventListener('click', () => {
+    if (!requirePlayerName()) return;
     $('lobby-screen').classList.add('hidden');
     $('ai-settings-screen').classList.remove('hidden');
   });
@@ -820,8 +982,14 @@
   });
   $('btn-help-lobby').addEventListener('click', () => $('modal-rules').classList.remove('hidden'));
 
-  $('btn-start-game').addEventListener('click', () => startNewGame());
-  $('btn-play-again').addEventListener('click', () => startNewGame());
+  $('btn-start-game').addEventListener('click', () => {
+    if (!requirePlayerName()) return;
+    startNewGame();
+  });
+  $('btn-play-again').addEventListener('click', () => {
+    if (!requirePlayerName()) return;
+    startNewGame();
+  });
   $('btn-back-setup').addEventListener('click', () => {
     runtime.gameToken++;
     hideAllModals();
@@ -829,6 +997,8 @@
     document.body.classList.remove('in-game');
     $('game-screen').classList.add('hidden');
     $('ai-settings-screen').classList.add('hidden');
+    $('mp-screen')?.classList.add('hidden');
+    $('mp-screen')?.classList.remove('flex');
     $('lobby-screen').classList.remove('hidden');
     if (window.Game.Audio) window.Game.Audio.play('lobby');
   });
@@ -837,30 +1007,47 @@
   $('btn-close-rules').addEventListener('click', () => $('modal-rules').classList.add('hidden'));
   $('btn-close-rules-2').addEventListener('click', () => $('modal-rules').classList.add('hidden'));
 
-  // Online mode (coming soon)
-  const onlineBtn = $('btn-mode-online');
-  const comingSoon = $('modal-coming-soon');
-  const closeComingSoon = $('btn-close-coming-soon');
-  if (onlineBtn && comingSoon) {
-    onlineBtn.addEventListener('click', () => comingSoon.classList.remove('hidden'));
-  }
-  if (closeComingSoon && comingSoon) {
-    closeComingSoon.addEventListener('click', () => comingSoon.classList.add('hidden'));
-    comingSoon.addEventListener('click', (e) => { if (e.target === comingSoon) comingSoon.classList.add('hidden'); });
-  }
-
-  // Lobby profile: nama + foto dari penyimpanan device
+  // ---------- PROFILE / NAME VALIDATION ----------
   const nameInput = $('player-name-input');
+  const nameError = $('player-name-error');
   const avatarBtn = $('btn-pick-avatar');
   const avatarInput = $('player-avatar-input');
   const avatarPreviewImg = $('player-avatar-preview-img');
   const avatarFilename = $('player-avatar-filename');
+
+  function showNameError(msg) {
+    if (!nameError) return;
+    nameError.textContent = msg;
+    nameError.classList.remove('hidden');
+    if (nameInput) nameInput.classList.add('border-rose-500');
+  }
+  function clearNameError() {
+    if (nameError) nameError.classList.add('hidden');
+    if (nameInput) nameInput.classList.remove('border-rose-500');
+  }
+  function getProfileName() {
+    const raw = (nameInput ? nameInput.value : runtime.playerName || '');
+    return window.Game.normalizePlayerName ? window.Game.normalizePlayerName(raw) : String(raw || '').trim();
+  }
+  function requirePlayerName() {
+    const nm = getProfileName();
+    const ok = window.Game.isValidPlayerName ? window.Game.isValidPlayerName(nm) : (!!nm && nm.toLowerCase() !== 'kamu');
+    if (!ok) {
+      showNameError('Nama wajib diisi dan tidak boleh "Kamu".');
+      if (nameInput) nameInput.focus();
+      return null;
+    }
+    clearNameError();
+    runtime.playerName = nm;
+    localStorage.setItem('ie_player_name', nm);
+    return nm;
+  }
+
   function refreshLobbyProfile() {
-    const nm = (nameInput && nameInput.value.trim()) || runtime.playerName || 'Kamu';
-    if (nameInput && !nameInput.value) nameInput.value = runtime.playerName || '';
+    const nm = getProfileName() || runtime.playerName || '';
     if (avatarPreviewImg) {
       avatarPreviewImg.src = runtime.playerAvatar || assetUrl('ui/avatar-default.svg');
-      avatarPreviewImg.alt = nm;
+      avatarPreviewImg.alt = nm || 'Avatar pemain';
       avatarPreviewImg.onerror = () => { avatarPreviewImg.onerror = null; avatarPreviewImg.src = assetUrl('ui/avatar-default.svg'); };
     }
     if (avatarFilename) avatarFilename.textContent = runtime.playerAvatar ? 'Gambar profil tersimpan.' : 'Belum ada gambar dipilih.';
@@ -868,8 +1055,10 @@
   if (nameInput) {
     nameInput.value = runtime.playerName || '';
     nameInput.addEventListener('input', () => {
-      runtime.playerName = nameInput.value.trim().slice(0,18) || 'Kamu';
-      localStorage.setItem('ie_player_name', runtime.playerName);
+      const nm = getProfileName();
+      runtime.playerName = nm; // boleh kosong saat diketik, tapi wajib saat masuk menu
+      localStorage.setItem('ie_player_name', nm);
+      if (window.Game.isValidPlayerName && window.Game.isValidPlayerName(nm)) clearNameError();
       refreshLobbyProfile();
     });
   }
@@ -898,13 +1087,21 @@
 
   // ---------- STORY INTRO (muncul tiap masuk/refresh) ----------
   const STORY_LINES = [
-    { speaker: 'Daemon', side: 'left',  text: 'Sistem mulai nggak stabil. Kernel Panic bisa muncul kapan saja dari dalam dek.' },
-    { speaker: 'Glitch', side: 'right', text: 'Bagus. Satu salah tarik, dan prosesmu langsung tumbang.' },
-    { speaker: 'Daemon', side: 'left',  text: 'Gunakan kartu aksi dengan cerdas. Simpan Patch untuk saat terburuk.' },
-    { speaker: 'Glitch', side: 'right', text: 'Coba saja bertahan. Aku tunggu di meja.' },
+    { speaker: 'Daemon', side: 'left',  mood: 'talk',    text: 'Sistem mulai nggak stabil. Kernel Panic bisa muncul kapan saja dari dalam dek.' },
+    { speaker: 'Glitch', side: 'right', mood: 'talk',    text: 'Bagus. Satu salah tarik, dan prosesmu langsung tumbang.' },
+    { speaker: 'Daemon', side: 'left',  mood: 'neutral', text: 'Gunakan kartu aksi dengan cerdas. Simpan Patch untuk saat terburuk.' },
+    { speaker: 'Glitch', side: 'right', mood: 'neutral', text: 'Coba saja bertahan. Aku tunggu di meja.' },
   ];
   let storyIndex = 0;
   let storyActive = false;
+
+  function storySrc(charKey, mood) {
+    const cfg = ASSETS.story?.[charKey];
+    if (!cfg) return '';
+    if (typeof cfg === 'string') return assetUrl(cfg);
+    const file = cfg[mood] || cfg.neutral || cfg.talk || '';
+    return file ? assetUrl(file) : '';
+  }
 
   function renderStoryLine() {
     const line = STORY_LINES[storyIndex];
@@ -915,14 +1112,24 @@
     const left = $('story-char-left');
     const right = $('story-char-right');
     const next = $('btn-story-next');
+    const leftMood = line.side === 'left' ? (line.mood || 'talk') : 'neutral';
+    const rightMood = line.side === 'right' ? (line.mood || 'talk') : 'neutral';
     if (speaker) {
       speaker.textContent = line.speaker;
       speaker.className = 'story-speaker' + (line.side === 'right' ? ' is-right' : '');
     }
     if (text) text.textContent = line.text;
     if (step) step.textContent = `${storyIndex + 1}/${STORY_LINES.length}`;
-    if (left) left.className = 'story-char is-left ' + (line.side === 'left' ? 'is-active' : 'is-dim');
-    if (right) right.className = 'story-char is-right ' + (line.side === 'right' ? 'is-active' : 'is-dim');
+    if (left) {
+      left.className = 'story-char is-left ' + (line.side === 'left' ? 'is-active' : 'is-dim');
+      const src = storySrc('char1', leftMood);
+      if (src && left.getAttribute('src') !== src) left.src = src;
+    }
+    if (right) {
+      right.className = 'story-char is-right ' + (line.side === 'right' ? 'is-active' : 'is-dim');
+      const src = storySrc('char2', rightMood);
+      if (src && right.getAttribute('src') !== src) right.src = src;
+    }
     if (next) next.textContent = storyIndex >= STORY_LINES.length - 1 ? 'Mulai' : 'Lanjut';
   }
 
@@ -956,6 +1163,25 @@
   if (storyNext) storyNext.addEventListener('click', (e) => { e.stopPropagation(); advanceStory(); });
   if (storySkip) storySkip.addEventListener('click', (e) => { e.stopPropagation(); closeStoryIntro(); });
   if (storyBox) storyBox.addEventListener('click', () => advanceStory());
+
+  // Multiplayer menu buttons
+  const btnOnline = $('btn-mode-online');
+  if (btnOnline) btnOnline.addEventListener('click', openMultiplayerMenu);
+  $('btn-mp-back')?.addEventListener('click', () => {
+    $('mp-screen').classList.add('hidden');
+    $('mp-screen').classList.remove('flex');
+    $('lobby-screen').classList.remove('hidden');
+  });
+  $('btn-mp-create')?.addEventListener('click', () => { mpCreateRoom().catch((e)=>mpSetStatus(String(e?.message||e), true)); });
+  $('btn-mp-join')?.addEventListener('click', () => { mpJoinRoom().catch((e)=>mpSetStatus(String(e?.message||e), true)); });
+  $('mp-code-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); mpJoinRoom().catch((err)=>mpSetStatus(String(err?.message||err), true)); } });
+  $('btn-mp-copy-code')?.addEventListener('click', async () => {
+    const code = MP.room?.code || $('mp-room-code')?.textContent || '';
+    if (!code || code === '-----') return;
+    try { await navigator.clipboard.writeText(code); mpSetStatus(`Kode ${code} disalin.`); }
+    catch (_) { mpSetStatus('Gagal menyalin kode. Salin manual.', true); }
+  });
+  $('btn-mp-leave')?.addEventListener('click', () => { mpLeaveRoom().catch((e)=>mpSetStatus(String(e?.message||e), true)); });
 
   // ---------- AUDIO (musik lokal, no-autoplay paksa) ----------
   G.Audio = (() => {
@@ -1033,6 +1259,8 @@
     document.body.classList.remove('in-game');
     $('game-screen').classList.add('hidden');
     $('ai-settings-screen').classList.add('hidden');
+    $('mp-screen')?.classList.add('hidden');
+    $('mp-screen')?.classList.remove('flex');
     $('lobby-screen').classList.remove('hidden');
     G.Audio && G.Audio.play('lobby');
   });
@@ -1055,8 +1283,8 @@
   // Sync story image sources from constants (mudah diganti)
   const storyLeft = $('story-char-left');
   const storyRight = $('story-char-right');
-  if (storyLeft && ASSETS.story?.char1) storyLeft.src = assetUrl(ASSETS.story.char1);
-  if (storyRight && ASSETS.story?.char2) storyRight.src = assetUrl(ASSETS.story.char2);
+  if (storyLeft) { const s = storySrc('char1', 'neutral'); if (s) storyLeft.src = s; }
+  if (storyRight) { const s = storySrc('char2', 'neutral'); if (s) storyRight.src = s; }
 
   // Story muncul setiap masuk/refresh
   openStoryIntro();

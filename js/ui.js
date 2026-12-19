@@ -195,7 +195,6 @@
       'modal-nope',
       'modal-rules',
       'modal-gameover',
-      'modal-coming-soon',
     ].forEach((id) => { const el=$(id); if(el) el.classList.add('hidden'); });
   }
 
