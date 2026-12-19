@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 140" role="img" aria-labelledby="title desc">
+  <title id="title">Kernel Chaos</title>
+  <desc id="desc">Logo Kernel Chaos, permainan kartu bertema sistem komputer</desc>
+  <defs>
+    <linearGradient id="chip" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#1e293b"/>
+      <stop offset="1" stop-color="#020617"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#fb7185"/>
+      <stop offset="1" stop-color="#be123c"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(8 10)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M27 11h45l23 23v46L72 103H27L4 80V34Z" fill="url(#chip)" stroke="#475569" stroke-width="5"/>
+    <rect x="26" y="34" width="48" height="48" rx="7" fill="url(#core)" stroke="#fecdd3" stroke-width="3"/>
+    <path d="M38 48h24M38 57h24M38 66h16" stroke="#fff1f2" stroke-width="4"/>
+    <path d="M42 34V22m16 12V22M42 94v-12m16 12v-12M26 46H14m12 15H14m12 15H14M86 46H74m12 15H74m12 15H74" stroke="#67e8f9" stroke-width="4"/>
+    <path d="m10 23-6-7m87 6 8-8M10 91l-7 7m87-8 8 8" stroke="#fb7185" stroke-width="4"/>
+  </g>
+  <text x="136" y="58" fill="#e2e8f0" font-family="Inter, Arial, sans-serif" font-size="37" font-weight="900" letter-spacing="1.7">KERNEL</text>
+  <text x="136" y="108" fill="#fb7185" font-family="Inter, Arial, sans-serif" font-size="43" font-weight="900" letter-spacing="1.2">CHAOS</text>
+  <path d="M138 121h154" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+</svg>
