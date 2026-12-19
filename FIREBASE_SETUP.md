@@ -6,7 +6,7 @@ Multiplayer lobby uses Firebase Authentication (anonymous sign-in) and Realtime 
 
 1. Open [Firebase Console](https://console.firebase.google.com/) and create a project.
 2. In **Project settings → General → Your apps**, add a Web app and copy its Firebase config.
-3. Open **Authentication → Sign-in method** and enable **Anonymous**. In **Settings → Authorized domains**, add `kernelpanic.vercel.app` (and any preview domain you plan to use).
+3. Open **Authentication → Sign-in method** and enable **Anonymous**. In **Settings → Authorized domains**, add `kernelchaos.vercel.app` (and any preview domain you plan to use).
 4. Open **Build → Realtime Database**, create a database, and choose a location. Do not enable billing/Blaze.
 5. In the Realtime Database **Rules** tab, replace the rules with the contents of [`firebase-database.rules.json`](firebase-database.rules.json), then click **Publish**.
 6. Copy the web app config values into [`js/firebase-config.js`](js/firebase-config.js): `apiKey`, `authDomain`, `databaseURL`, `projectId`, and `appId`.
