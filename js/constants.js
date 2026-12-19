@@ -76,8 +76,7 @@ window.Game = window.Game || {};
 
   G.normalizePlayerName = (name) => String(name || '').trim().replace(/\s+/g, ' ').slice(0, 18);
   G.isValidPlayerName = (name) => {
-    const n = G.normalizePlayerName(name).toLowerCase().replace(/\s+/g, '');
-    return !!n && n !== 'kamu';
+    return !!G.normalizePlayerName(name);
   };
 
   const storedName = G.normalizePlayerName(localStorage.getItem('ie_player_name') || '');

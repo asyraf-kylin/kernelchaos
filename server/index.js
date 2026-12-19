@@ -43,7 +43,7 @@ function normalizeName(name) {
 }
 function isBlockedName(name) {
   const compact = normalizeName(name).toLowerCase().replace(/\s+/g, '');
-  return !compact || compact === 'kamu';
+  return !compact;
 }
 function publicRoom(room) {
   return {
@@ -90,7 +90,7 @@ io.on('connection', (socket) => {
     try {
       const name = normalizeName(payload.name);
       const avatar = typeof payload.avatar === 'string' ? payload.avatar.slice(0, 300000) : '';
-      if (isBlockedName(name)) return cb({ ok: false, error: 'Nama harus diisi dan tidak boleh "Kamu".' });
+      if (isBlockedName(name)) return cb({ ok: false, error: 'Nama harus diisi.' });
       leaveCurrentRoom(socket);
       const code = uniqueCode();
       const room = {
@@ -115,7 +115,7 @@ io.on('connection', (socket) => {
       const name = normalizeName(payload.name);
       const avatar = typeof payload.avatar === 'string' ? payload.avatar.slice(0, 300000) : '';
       const code = String(payload.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-      if (isBlockedName(name)) return cb({ ok: false, error: 'Nama harus diisi dan tidak boleh "Kamu".' });
+      if (isBlockedName(name)) return cb({ ok: false, error: 'Nama harus diisi.' });
       if (!code) return cb({ ok: false, error: 'Kode room harus diisi.' });
       const room = rooms.get(code);
       if (!room) return cb({ ok: false, error: 'Room tidak ditemukan.' });

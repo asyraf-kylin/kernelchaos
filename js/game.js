@@ -1031,9 +1031,9 @@
   }
   function requirePlayerName() {
     const nm = getProfileName();
-    const ok = window.Game.isValidPlayerName ? window.Game.isValidPlayerName(nm) : (!!nm && nm.toLowerCase() !== 'kamu');
+    const ok = window.Game.isValidPlayerName ? window.Game.isValidPlayerName(nm) : !!nm;
     if (!ok) {
-      showNameError('Nama wajib diisi dan tidak boleh "Kamu".');
+      showNameError('Nama wajib diisi.');
       if (nameInput) nameInput.focus();
       return null;
     }
