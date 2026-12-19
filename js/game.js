@@ -42,6 +42,7 @@
   function startNewGame() {
     runtime.gameToken++;
     hideAllModals();
+    hideSpectatorBar();
     runtime.uidCounter = 1;
     runtime.playerFx = {};
     runtime.knownHandUids = new Set();
@@ -357,6 +358,11 @@
       state.discard.push(drawn);
       renderAll();
 
+      // Jika pemain manusia mati, lanjut sebagai spectator (game tidak berhenti)
+      if (!player.isBot) {
+        showSpectatorBar();
+      }
+
       if (checkGameOver()) return;
 
       state.turnsRemaining = 1;
@@ -420,21 +426,36 @@
     }
   }
 
+  function showSpectatorBar() {
+    const bar = $('spectator-bar');
+    if (bar) bar.classList.remove('hidden');
+  }
+  function hideSpectatorBar() {
+    const bar = $('spectator-bar');
+    if (bar) bar.classList.add('hidden');
+  }
+
   function checkGameOver() {
     const state = runtime.state;
     const human = state.players[0];
     const alive = state.players.filter((p) => p.alive);
-    if (human.alive && alive.length > 1) return false;
+
+    // Game berakhir hanya saat pemenang tersisa 1, atau semua mati.
+    if (alive.length > 1) return false;
 
     state.gameOver = true;
     state.busy = false;
+    hideSpectatorBar();
     renderAll();
 
-    const win = human.alive;
-    $('gameover-title').textContent = win ? 'Kamu Menang!' : 'Kamu Kalah!';
+    const winner = alive[0] || null;
+    const win = !!(winner && winner.id === human.id);
+    $('gameover-title').textContent = win ? 'Kamu Menang!' : 'Game Selesai';
     $('gameover-desc').textContent = win
-      ? 'Semua AI terkena Kernel Panic. Sistem berhasil diamankan.'
-      : 'Kamu terkena Kernel Panic tanpa PATCH.';
+      ? 'Semua lawan terkena Kernel Panic. Sistem berhasil diamankan.'
+      : (winner
+        ? `${winner.name} bertahan sampai akhir. Kamu bisa main lagi.`
+        : 'Semua proses tumbang.');
 
     const img = $('gameover-img');
     img.classList.add('hidden');
@@ -781,8 +802,10 @@
         b.className = active
           ? 'bot-opt py-3 px-4 rounded-xl border-2 border-cyan-400 bg-cyan-500/10 text-center transition shadow-sm'
           : 'bot-opt py-3 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:border-cyan-400/60 text-center transition';
-        b.children[0].className = active ? 'text-xl font-bold text-cyan-300' : 'text-xl font-bold text-white';
-        b.children[1].className = active ? 'text-[11px] text-cyan-200/70 font-mono' : 'text-[11px] text-slate-400 font-mono';
+        const n = b.children[0];
+        const sub = b.children[1];
+        if (n) n.className = active ? 'text-xl font-bold text-cyan-300' : 'text-xl font-bold text-white';
+        if (sub) sub.className = active ? 'text-[11px] text-cyan-200/70 font-mono' : 'text-[11px] text-slate-400 font-mono';
       });
     });
   });
@@ -797,23 +820,22 @@
   });
   $('btn-help-lobby').addEventListener('click', () => $('modal-rules').classList.remove('hidden'));
 
-  $('btn-start-game').addEventListener('click', startNewGame);
-  $('btn-play-again').addEventListener('click', startNewGame);
+  $('btn-start-game').addEventListener('click', () => startNewGame());
+  $('btn-play-again').addEventListener('click', () => startNewGame());
   $('btn-back-setup').addEventListener('click', () => {
     runtime.gameToken++;
     hideAllModals();
+    hideSpectatorBar();
     document.body.classList.remove('in-game');
-    $('main-header').classList.remove('hidden');
     $('game-screen').classList.add('hidden');
     $('ai-settings-screen').classList.add('hidden');
     $('lobby-screen').classList.remove('hidden');
+    if (window.Game.Audio) window.Game.Audio.play('lobby');
   });
 
   $('btn-rules-game').addEventListener('click', () => $('modal-rules').classList.remove('hidden'));
   $('btn-close-rules').addEventListener('click', () => $('modal-rules').classList.add('hidden'));
   $('btn-close-rules-2').addEventListener('click', () => $('modal-rules').classList.add('hidden'));
-  const restartBtn = $('btn-restart-game');
-  if (restartBtn) restartBtn.addEventListener('click', () => { $('modal-rules').classList.add('hidden'); startNewGame(); });
 
   // Online mode (coming soon)
   const onlineBtn = $('btn-mode-online');
@@ -831,27 +853,17 @@
   const nameInput = $('player-name-input');
   const avatarBtn = $('btn-pick-avatar');
   const avatarInput = $('player-avatar-input');
-  const avatarPreview = $('player-avatar-preview');
+  const avatarPreviewImg = $('player-avatar-preview-img');
   const avatarFilename = $('player-avatar-filename');
   function refreshLobbyProfile() {
+    const nm = (nameInput && nameInput.value.trim()) || runtime.playerName || 'Kamu';
     if (nameInput && !nameInput.value) nameInput.value = runtime.playerName || '';
-    if (avatarPreview) {
-      const nm = (nameInput && nameInput.value.trim()) || runtime.playerName || 'Kamu';
-      const initials = nm.replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase() || 'KM';
-      avatarPreview.innerHTML = '';
-      if (runtime.playerAvatar) {
-        const img = document.createElement('img');
-        img.src = runtime.playerAvatar;
-        img.alt = nm;
-        img.className = 'w-full h-full object-cover block';
-        img.onerror = () => { avatarPreview.textContent = initials; };
-        avatarPreview.appendChild(img);
-        if (avatarFilename) avatarFilename.textContent = 'Gambar profil tersimpan.';
-      } else {
-        avatarPreview.textContent = initials;
-        if (avatarFilename) avatarFilename.textContent = 'Belum ada gambar dipilih.';
-      }
+    if (avatarPreviewImg) {
+      avatarPreviewImg.src = runtime.playerAvatar || assetUrl('ui/avatar-default.svg');
+      avatarPreviewImg.alt = nm;
+      avatarPreviewImg.onerror = () => { avatarPreviewImg.onerror = null; avatarPreviewImg.src = assetUrl('ui/avatar-default.svg'); };
     }
+    if (avatarFilename) avatarFilename.textContent = runtime.playerAvatar ? 'Gambar profil tersimpan.' : 'Belum ada gambar dipilih.';
   }
   if (nameInput) {
     nameInput.value = runtime.playerName || '';
@@ -884,10 +896,168 @@
   setupDragAndDrop();
   G.handlePlayerCardClick = handlePlayerCardClick;
 
+  // ---------- STORY INTRO (muncul tiap masuk/refresh) ----------
+  const STORY_LINES = [
+    { speaker: 'Daemon', side: 'left',  text: 'Sistem mulai nggak stabil. Kernel Panic bisa muncul kapan saja dari dalam dek.' },
+    { speaker: 'Glitch', side: 'right', text: 'Bagus. Satu salah tarik, dan prosesmu langsung tumbang.' },
+    { speaker: 'Daemon', side: 'left',  text: 'Gunakan kartu aksi dengan cerdas. Simpan Patch untuk saat terburuk.' },
+    { speaker: 'Glitch', side: 'right', text: 'Coba saja bertahan. Aku tunggu di meja.' },
+  ];
+  let storyIndex = 0;
+  let storyActive = false;
+
+  function renderStoryLine() {
+    const line = STORY_LINES[storyIndex];
+    if (!line) return;
+    const speaker = $('story-speaker');
+    const text = $('story-text');
+    const step = $('story-step');
+    const left = $('story-char-left');
+    const right = $('story-char-right');
+    const next = $('btn-story-next');
+    if (speaker) {
+      speaker.textContent = line.speaker;
+      speaker.className = 'story-speaker' + (line.side === 'right' ? ' is-right' : '');
+    }
+    if (text) text.textContent = line.text;
+    if (step) step.textContent = `${storyIndex + 1}/${STORY_LINES.length}`;
+    if (left) left.className = 'story-char is-left ' + (line.side === 'left' ? 'is-active' : 'is-dim');
+    if (right) right.className = 'story-char is-right ' + (line.side === 'right' ? 'is-active' : 'is-dim');
+    if (next) next.textContent = storyIndex >= STORY_LINES.length - 1 ? 'Mulai' : 'Lanjut';
+  }
+
+  function openStoryIntro() {
+    const overlay = $('story-overlay');
+    if (!overlay) return;
+    storyIndex = 0;
+    storyActive = true;
+    renderStoryLine();
+    overlay.classList.remove('hidden');
+  }
+
+  function closeStoryIntro() {
+    const overlay = $('story-overlay');
+    if (overlay) overlay.classList.add('hidden');
+    storyActive = false;
+    // coba mulai musik lobby setelah interaksi user
+    G.Audio && G.Audio.unlockAndPlay('lobby');
+  }
+
+  function advanceStory() {
+    if (!storyActive) return;
+    if (storyIndex >= STORY_LINES.length - 1) { closeStoryIntro(); return; }
+    storyIndex += 1;
+    renderStoryLine();
+  }
+
+  const storyNext = $('btn-story-next');
+  const storySkip = $('btn-story-skip');
+  const storyBox = document.querySelector('.story-dialog-box');
+  if (storyNext) storyNext.addEventListener('click', (e) => { e.stopPropagation(); advanceStory(); });
+  if (storySkip) storySkip.addEventListener('click', (e) => { e.stopPropagation(); closeStoryIntro(); });
+  if (storyBox) storyBox.addEventListener('click', () => advanceStory());
+
+  // ---------- AUDIO (musik lokal, no-autoplay paksa) ----------
+  G.Audio = (() => {
+    const tracks = {
+      lobby: new Audio(assetUrl(ASSETS.audio.lobby)),
+      game: new Audio(assetUrl(ASSETS.audio.game)),
+    };
+    Object.values(tracks).forEach((a) => { a.loop = true; a.preload = 'none'; a.volume = 0.35; });
+    let enabled = localStorage.getItem('kc_audio_enabled') === '1';
+    let current = null;
+    let desired = 'lobby';
+
+    function syncButtons() {
+      const on = enabled;
+      const src = assetUrl(on ? ASSETS.ui.audioOn : ASSETS.ui.audioOff);
+      const alt = on ? 'Audio aktif' : 'Audio mati';
+      ['audio-toggle-icon', 'audio-toggle-icon-lobby'].forEach((id) => {
+        const img = $(id);
+        if (img) { img.src = src; img.alt = alt; }
+      });
+      ['btn-audio-toggle', 'btn-audio-toggle-lobby'].forEach((id) => {
+        const btn = $(id);
+        if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+
+    async function play(name) {
+      desired = name;
+      const next = tracks[name];
+      if (!next) return;
+      if (current && current !== next) { current.pause(); current.currentTime = 0; }
+      current = next;
+      if (!enabled) return;
+      try { await next.play(); } catch (_) { /* file belum ada / autoplay diblokir */ }
+    }
+
+    function stop() {
+      if (current) { current.pause(); current.currentTime = 0; }
+      current = null;
+    }
+
+    async function setEnabled(v) {
+      enabled = !!v;
+      localStorage.setItem('kc_audio_enabled', enabled ? '1' : '0');
+      syncButtons();
+      if (enabled) await play(desired);
+      else { Object.values(tracks).forEach((a) => a.pause()); }
+    }
+
+    async function toggle() { await setEnabled(!enabled); }
+    async function unlockAndPlay(name) { desired = name; if (enabled) await play(name); syncButtons(); }
+
+    // Jika file audio gagal dimuat, jangan ganggu game
+    Object.entries(tracks).forEach(([name, a]) => {
+      a.addEventListener('error', () => { /* biarkan; file bisa ditambahkan nanti */ });
+    });
+
+    syncButtons();
+    return { play, stop, toggle, setEnabled, unlockAndPlay, syncButtons, get enabled() { return enabled; } };
+  })();
+
+  const audioBtn = $('btn-audio-toggle');
+  const audioBtnLobby = $('btn-audio-toggle-lobby');
+  if (audioBtn) audioBtn.addEventListener('click', () => G.Audio.toggle());
+  if (audioBtnLobby) audioBtnLobby.addEventListener('click', () => G.Audio.toggle());
+  // unlock audio on first gesture anywhere
+  document.addEventListener('pointerdown', () => { if (G.Audio && G.Audio.enabled) G.Audio.unlockAndPlay($('game-screen').classList.contains('hidden') ? 'lobby' : 'game'); }, { passive: true });
+
+  // ---------- SPECTATOR EXIT ----------
+  const spectateExit = $('btn-spectate-exit');
+  if (spectateExit) spectateExit.addEventListener('click', () => {
+    runtime.gameToken++;
+    hideAllModals();
+    hideSpectatorBar();
+    document.body.classList.remove('in-game');
+    $('game-screen').classList.add('hidden');
+    $('ai-settings-screen').classList.add('hidden');
+    $('lobby-screen').classList.remove('hidden');
+    G.Audio && G.Audio.play('lobby');
+  });
+
+  // Saat mulai game, ganti musik ke game (wrap setelah listener terpasang; listener memanggil startNewGame() saat klik)
+  const _startNewGame = startNewGame;
+  startNewGame = function() {
+    hideSpectatorBar();
+    _startNewGame();
+    G.Audio && G.Audio.play('game');
+  };
+
   // ---------- INIT ----------
   const lobbyCardImgs = [...document.querySelectorAll('[data-lobby-random-card]')];
   const lobbyCardTypes = Object.keys(ASSETS.cards).filter((type) => type !== 'KERNEL_PANIC');
   shuffleArray(lobbyCardTypes);
   lobbyCardImgs.forEach((img, index) => { img.src = assetUrl(ASSETS.cards[lobbyCardTypes[index % lobbyCardTypes.length]]); });
   setupDeckArt();
+
+  // Sync story image sources from constants (mudah diganti)
+  const storyLeft = $('story-char-left');
+  const storyRight = $('story-char-right');
+  if (storyLeft && ASSETS.story?.char1) storyLeft.src = assetUrl(ASSETS.story.char1);
+  if (storyRight && ASSETS.story?.char2) storyRight.src = assetUrl(ASSETS.story.char2);
+
+  // Story muncul setiap masuk/refresh
+  openStoryIntro();
 })();

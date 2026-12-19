@@ -9,7 +9,7 @@ Cari bagian `G.BOT_PROFILES`:
 G.BOT_PROFILES = [
   { name: 'AI Alpha', avatar: 'ui/bot-alpha.svg' },
   { name: 'AI Kernel', avatar: 'ui/bot-kernel.svg' },
-  { name: 'AI Daemon', avatar: 'ui/bot-daemon.svg' },
+  { name: 'AI Byte', avatar: 'ui/bot-byte.svg' },
 ];
 ```
 

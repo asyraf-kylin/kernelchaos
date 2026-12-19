@@ -17,8 +17,8 @@
 </head>
 <body class="flex flex-col min-h-screen text-slate-200">
 
-  <!-- HEADER (Lobby) -->
-  <header id="main-header" class="w-full border-b border-slate-800/90 bg-slate-950/70 backdrop-blur px-4 py-3 sticky top-0 z-30">
+  <!-- HEADER (disembunyikan, logo dipindah ke lobby) -->
+  <header id="main-header" class="hidden">
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
         <img src="assets/ui/logo.svg" alt="Kernel Chaos" class="h-9 sm:h-10 w-auto" />
@@ -30,51 +30,59 @@
   <main id="lobby-screen" class="lobby-screen flex-1 w-full px-4 py-5 sm:px-6 sm:py-8">
     <div class="lobby-layout max-w-6xl mx-auto">
       <section class="lobby-art-panel" aria-label="Seni kartu Kernel Panic">
-        <div class="lobby-art-copy">
-          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] font-mono font-semibold">SYS.CARD.GAME // SURVIVAL</span>
-          <h2 class="mt-5 text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white leading-tight">Jangan sampai kena <span class="text-rose-400">Kernel Panic</span>.</h2>
-          <p class="mt-3 max-w-md text-sm text-slate-400 leading-relaxed">Kelola kartu aksi, gagalkan serangan, dan jadilah proses terakhir yang bertahan.</p>
+        <div class="lobby-brand">
+          <img src="assets/ui/logo.svg" alt="Kernel Chaos" class="lobby-brand-logo" />
         </div>
+
         <div class="lobby-art-stage" aria-hidden="true">
-          <img class="lobby-scatter-card" data-lobby-random-card alt="" />
-          <img class="lobby-scatter-card" data-lobby-random-card alt="" />
-          <img class="lobby-scatter-card" data-lobby-random-card alt="" />
-          <img class="lobby-scatter-card" data-lobby-random-card alt="" />
-          <img class="lobby-kernel-card" src="assets/cards/kernel_panic.png" alt="" />
           <div class="lobby-art-glow"></div>
+          <img class="lobby-scatter-card scatter-a" data-lobby-random-card alt="" />
+          <img class="lobby-scatter-card scatter-b" data-lobby-random-card alt="" />
+          <img class="lobby-scatter-card scatter-c" data-lobby-random-card alt="" />
+          <img class="lobby-scatter-card scatter-d" data-lobby-random-card alt="" />
+          <img class="lobby-kernel-card" src="assets/cards/kernel_panic.png" alt="" />
         </div>
-        <div class="lobby-art-caption"><span class="w-2 h-2 rounded-full bg-rose-400"></span> SURVIVE THE SYSTEM</div>
+
+        <div class="lobby-art-copy">
+          <p class="lobby-tagline">Jangan sampai kena</p>
+          <h2 class="lobby-panic-title">
+            <span class="lobby-panic-word">KERNEL</span>
+            <span class="lobby-panic-word panic-accent">PANIC</span>
+          </h2>
+        </div>
       </section>
 
       <section class="lobby-menu-panel">
-        <div class="lobby-menu-heading">
-          <span class="text-[10px] font-mono font-bold uppercase tracking-[.25em] text-cyan-300">Main menu</span>
-          <h2 class="mt-1 text-2xl font-extrabold text-white">Pilih permainan</h2>
-        </div>
         <div class="lobby-menu-options">
           <button id="btn-menu-vs-ai" type="button" class="lobby-menu-option lobby-menu-primary">
-            <span class="lobby-menu-icon">⚡</span><span class="flex-1 text-left"><strong>Vs AI</strong><small>Main offline melawan AI</small></span><span class="lobby-menu-arrow">›</span>
+            <span class="lobby-menu-icon"><img src="assets/ui/icon-vs-ai.svg" alt="" class="lobby-menu-icon-img" draggable="false" /></span><span class="flex-1 text-left"><strong>Vs AI</strong></span><span class="lobby-menu-arrow"><img src="assets/ui/icon-chevron-right.svg" alt="" class="lobby-menu-arrow-img" draggable="false" /></span>
           </button>
           <button id="btn-mode-online" type="button" class="lobby-menu-option">
-            <span class="lobby-menu-icon">⌘</span><span class="flex-1 text-left"><strong>Multiplayer</strong><small>Main bersama pemain lain</small></span><span class="lobby-menu-arrow">›</span>
+            <span class="lobby-menu-icon"><img src="assets/ui/icon-online.svg" alt="" class="lobby-menu-icon-img" draggable="false" /></span><span class="flex-1 text-left"><strong>Multiplayer</strong></span><span class="lobby-menu-arrow"><img src="assets/ui/icon-chevron-right.svg" alt="" class="lobby-menu-arrow-img" draggable="false" /></span>
           </button>
           <button id="btn-help-lobby" type="button" class="lobby-menu-option">
-            <span class="lobby-menu-icon">?</span><span class="flex-1 text-left"><strong>Help</strong><small>Aturan dan cara bermain</small></span><span class="lobby-menu-arrow">›</span>
+            <span class="lobby-menu-icon"><img src="assets/ui/icon-help.svg" alt="" class="lobby-menu-icon-img" draggable="false" /></span><span class="flex-1 text-left"><strong>Cara main</strong></span><span class="lobby-menu-arrow"><img src="assets/ui/icon-chevron-right.svg" alt="" class="lobby-menu-arrow-img" draggable="false" /></span>
           </button>
         </div>
 
         <div class="lobby-profile-panel">
-          <div class="flex items-center justify-between gap-3 mb-4">
-            <div><span class="text-[10px] font-mono font-bold uppercase tracking-[.2em] text-slate-500">Settings</span><h3 class="mt-1 text-sm font-bold text-white">Profil pemain</h3></div>
-            <span class="text-cyan-300 text-lg" aria-hidden="true">⚙</span>
+          <div class="flex items-center justify-between gap-3 mb-3">
+            <h3 class="text-sm font-bold text-white">Profil</h3>
+            <div class="flex items-center gap-2">
+              <button id="btn-audio-toggle-lobby" type="button" class="w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition" title="Musik" aria-pressed="false">
+                <img id="audio-toggle-icon-lobby" src="assets/ui/icon-audio-off.svg" alt="Audio mati" class="w-4 h-4" draggable="false" />
+              </button>
+              <img src="assets/ui/icon-settings.svg" alt="" class="w-5 h-5 opacity-80" aria-hidden="true" draggable="false" />
+            </div>
           </div>
-          <label class="block text-[10px] font-mono uppercase tracking-wider text-slate-400 font-semibold mb-2" for="player-name-input">Nama pemain</label>
           <input id="player-name-input" type="text" maxlength="18" placeholder="Nama kamu" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70" />
           <div class="flex items-center gap-3 mt-3">
-            <div id="player-avatar-preview" class="w-12 h-12 rounded-full border border-slate-600 bg-slate-800 overflow-hidden flex items-center justify-center text-slate-200 font-extrabold shrink-0">KM</div>
+            <div id="player-avatar-preview" class="w-11 h-11 rounded-full border border-slate-600 bg-slate-800 overflow-hidden flex items-center justify-center shrink-0">
+              <img id="player-avatar-preview-img" src="assets/ui/avatar-default.svg" alt="Avatar pemain" class="w-full h-full object-cover block" draggable="false" />
+            </div>
             <div class="flex-1 min-w-0">
               <button id="btn-pick-avatar" type="button" class="w-full px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-100 transition text-left">Pilih foto profil</button>
-              <p class="mt-1 text-[10px] font-mono text-slate-500 truncate" id="player-avatar-filename">Belum ada gambar dipilih.</p>
+              <p class="mt-1 text-[10px] font-mono text-slate-500 truncate hidden" id="player-avatar-filename"></p>
             </div>
           </div>
           <input id="player-avatar-input" type="file" accept="image/*" class="hidden" />
@@ -83,30 +91,58 @@
     </div>
   </main>
 
-  <!-- PENGATURAN VS AI -->
-  <main id="ai-settings-screen" class="ai-settings-screen hidden flex-1 w-full px-4 py-6 sm:px-6 sm:py-10">
-    <div class="w-full max-w-xl mx-auto my-auto bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl animate-slide-up">
-      <button id="btn-ai-settings-back" type="button" class="mb-6 text-xs font-mono text-slate-400 hover:text-white transition">← Kembali ke menu</button>
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[11px] font-mono font-semibold mb-4">GAME MODE // VS AI</div>
-      <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Pengaturan permainan</h2>
-      <p class="text-slate-400 text-sm mt-2 leading-relaxed">Atur jumlah lawan sebelum permainan dimulai.</p>
-      <div class="mt-7">
-        <label class="block text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold mb-3">Jumlah lawan AI</label>
-        <div class="grid grid-cols-3 gap-3" id="bot-count-selector">
-          <button type="button" data-bots="1" class="bot-opt py-3 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:border-cyan-400/60 text-center transition"><div class="text-xl font-bold text-white">1 AI</div><div class="text-[11px] text-slate-400 font-mono">2 Pemain</div></button>
-          <button type="button" data-bots="2" class="bot-opt py-3 px-4 rounded-xl border-2 border-cyan-400 bg-cyan-500/10 text-center transition shadow-sm"><div class="text-xl font-bold text-cyan-300">2 AI</div><div class="text-[11px] text-cyan-200/70 font-mono">3 Pemain</div></button>
-          <button type="button" data-bots="3" class="bot-opt py-3 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:border-cyan-400/60 text-center transition"><div class="text-xl font-bold text-white">3 AI</div><div class="text-[11px] text-slate-400 font-mono">4 Pemain</div></button>
+  <!-- STORY INTRO (muncul tiap masuk/refresh) -->
+  <div id="story-overlay" class="hidden fixed inset-0 z-[70]">
+    <div class="story-backdrop"></div>
+    <div class="story-stage">
+      <button id="btn-story-skip" type="button" class="story-skip-btn">Lewati</button>
+
+      <div class="story-actors" aria-hidden="true">
+        <img id="story-char-left" class="story-char is-left" src="assets/story/char1.svg" alt="" />
+        <img id="story-char-right" class="story-char is-right is-dim" src="assets/story/char2.svg" alt="" />
+      </div>
+
+      <div class="story-dialog-wrap">
+        <div class="story-dialog-box">
+          <div class="story-dialog-meta">
+            <span id="story-speaker" class="story-speaker">Daemon</span>
+            <span id="story-step" class="story-step">1/4</span>
+          </div>
+          <p id="story-text" class="story-text"></p>
+          <div class="story-actions">
+            <span class="story-hint">Klik untuk lanjut</span>
+            <button id="btn-story-next" type="button" class="story-next-btn">Lanjut</button>
+          </div>
         </div>
       </div>
-      <button id="btn-start-game" class="mt-7 w-full py-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm tracking-wide transition shadow-lg shadow-cyan-500/20">Mulai Permainan</button>
+    </div>
+  </div>
+
+  <!-- PENGATURAN VS AI -->
+  <main id="ai-settings-screen" class="ai-settings-screen hidden flex-1 w-full px-4 py-6 sm:px-6 sm:py-10">
+    <div class="w-full max-w-md mx-auto my-auto bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl animate-slide-up">
+      <button id="btn-ai-settings-back" type="button" class="mb-5 text-xs font-mono text-slate-400 hover:text-white transition">← Kembali</button>
+      <h2 class="text-2xl font-extrabold text-white tracking-tight">Vs AI</h2>
+      <div class="mt-6">
+        <label class="block text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold mb-3">Jumlah lawan</label>
+        <div class="grid grid-cols-3 gap-3" id="bot-count-selector">
+          <button type="button" data-bots="1" class="bot-opt py-3 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:border-cyan-400/60 text-center transition"><div class="text-xl font-bold text-white">1</div></button>
+          <button type="button" data-bots="2" class="bot-opt py-3 px-4 rounded-xl border-2 border-cyan-400 bg-cyan-500/10 text-center transition shadow-sm"><div class="text-xl font-bold text-cyan-300">2</div></button>
+          <button type="button" data-bots="3" class="bot-opt py-3 px-4 rounded-xl border border-slate-700 bg-slate-800/70 hover:border-cyan-400/60 text-center transition"><div class="text-xl font-bold text-white">3</div></button>
+        </div>
+      </div>
+      <button id="btn-start-game" class="mt-7 w-full py-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm tracking-wide transition shadow-lg shadow-cyan-500/20">Mulai</button>
     </div>
   </main>
 
   <!-- GAME -->
   <main id="game-screen" class="hidden w-full flex flex-col px-3 sm:px-6">
 
-    <!-- Tombol aturan -->
+    <!-- Tombol aturan + audio -->
     <div class="flex items-center justify-end gap-3 z-20">
+      <button id="btn-audio-toggle" title="Musik" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold text-slate-100 flex items-center justify-center transition backdrop-blur" aria-pressed="false">
+        <img id="audio-toggle-icon" src="assets/ui/icon-audio-off.svg" alt="Audio mati" class="w-4 h-4" draggable="false" />
+      </button>
       <button id="btn-rules-game" title="Help / Aturan" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold font-mono text-slate-100 flex items-center justify-center transition backdrop-blur">
         ?
       </button>
@@ -162,7 +198,7 @@
     <div class="flex items-end gap-3 sm:gap-5 z-20 pt-1">
       <!-- Portrait Pemain -->
       <div class="player-portrait-card shrink-0 p-3 flex flex-col items-center gap-1.5 w-[124px] sm:w-[136px]">
-        <div id="player-avatar" class="player-avatar">KM</div>
+        <div id="player-avatar" class="player-avatar"><img src="assets/ui/avatar-default.svg" alt="Avatar pemain" class="w-full h-full object-cover block rounded-full" draggable="false" /></div>
         <div class="player-nameplate px-3 py-0.5 rounded-md text-xs font-black tracking-wider uppercase text-center">KAMU</div>
         <div class="flex items-center gap-1.5 text-[10px] font-mono">
           <span id="player-status-badge" class="font-bold text-emerald-400">ONLINE</span>
@@ -185,6 +221,15 @@
           GILIRAN KAMU!
         </span>
       </div>
+    </div>
+
+    <!-- Spectator bar (muncul saat pemain mati tapi game lanjut) -->
+    <div id="spectator-bar" class="spectator-bar hidden">
+      <div class="min-w-0">
+        <p class="text-sm font-bold text-rose-300">Kamu tereliminasi</p>
+        <p class="text-[11px] text-slate-400 font-mono">Mode nonton aktif</p>
+      </div>
+      <button id="btn-spectate-exit" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-100 transition">Keluar</button>
     </div>
   </main>
 
@@ -306,9 +351,8 @@
         <li><strong class="text-slate-200">Kombo 2 kembar:</strong> Seret kartu kombo ke AI target; jika ada pasangannya, 1 kartu acak dicuri dari target.</li>
       </ul>
       <a href="Panduan-Kernel-Chaos.pdf" download class="mt-5 block w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/30 text-rose-200 text-center text-sm font-semibold transition">Unduh panduan lengkap (PDF)</a>
-      <div class="mt-5 flex gap-3">
-        <button id="btn-close-rules-2" class="flex-1 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition">Mengerti</button>
-        <button id="btn-restart-game" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-slate-200 hover:text-rose-300 text-sm font-semibold transition border border-slate-700">Reset Game</button>
+      <div class="mt-5">
+        <button id="btn-close-rules-2" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition">Mengerti</button>
       </div>
     </div>
   </div>

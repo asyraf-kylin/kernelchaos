@@ -24,6 +24,17 @@ window.Game = window.Game || {};
     ui: {
       win: 'ui/win.png',
       lose: 'ui/lose.png',
+      audioOn: 'ui/icon-audio-on.svg',
+      audioOff: 'ui/icon-audio-off.svg',
+    },
+    story: {
+      char1: 'story/char1.svg', // Daemon (ganti dengan PNG transparan nanti)
+      char2: 'story/char2.svg', // Glitch
+    },
+    audio: {
+      // Letakkan file musik lokal di assets/audio/ (lihat PANDUAN_ASSET_STORY_AUDIO.md)
+      lobby: 'audio/lobby.mp3',
+      game: 'audio/game.mp3',
     },
   };
 
@@ -51,7 +62,7 @@ window.Game = window.Game || {};
   G.BOT_PROFILES = [
     { name: 'AI Alpha',  avatar: 'ui/bot-alpha.svg' },
     { name: 'AI Kernel', avatar: 'ui/bot-kernel.svg' },
-    { name: 'AI Daemon', avatar: 'ui/bot-daemon.svg' },
+    { name: 'AI Byte', avatar: 'ui/bot-byte.svg' },
   ];
 
   G.runtime = {

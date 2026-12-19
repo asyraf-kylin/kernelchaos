@@ -453,15 +453,17 @@
     if (avatarEl) {
       avatarEl.className = `player-avatar ${getAvatarFxClass(player, isMyTurn)}`;
       const initials = (player.name || 'KM').replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase() || 'KM';
-      setAvatarContent(avatarEl, player.name, player.avatarUrl || runtime.playerAvatar, initials);
+      const avatarSrc = player.avatarUrl || runtime.playerAvatar || assetUrl('ui/avatar-default.svg');
+      setAvatarContent(avatarEl, player.name, avatarSrc, initials);
     }
     const nameEl = document.querySelector('.player-nameplate');
     if (nameEl) nameEl.textContent = (player.name || 'KAMU').toUpperCase();
 
-    $('player-status-badge').textContent = player.alive ? 'ONLINE' : 'ELIMINASI';
+    const spectating = !player.alive && !state.gameOver;
+    $('player-status-badge').textContent = player.alive ? 'ONLINE' : (spectating ? 'SPECTATOR' : 'ELIMINASI');
     $('player-status-badge').className = player.alive
       ? 'font-bold text-emerald-400'
-      : 'font-bold text-rose-400';
+      : (spectating ? 'font-bold text-amber-400' : 'font-bold text-rose-400');
 
     const countEl = $('player-card-count');
     if (countEl) countEl.textContent = `${player.hand.length}`;
