@@ -71,8 +71,7 @@ window.Game = window.Game || {};
     { name: 'AI Byte', avatar: 'ui/bot-byte.svg' },
   ];
 
-  // URL server multiplayer (Render). Kosongkan untuk lokal: http://localhost:3000
-  G.MULTIPLAYER_SERVER = localStorage.getItem('kc_mp_server') || 'https://kernel-chaos-server.onrender.com';
+  G.FIREBASE_CONFIG = window.KC_FIREBASE_CONFIG || null;
 
   G.normalizePlayerName = (name) => String(name || '').trim().replace(/\s+/g, ' ').slice(0, 18);
   G.isValidPlayerName = (name) => {

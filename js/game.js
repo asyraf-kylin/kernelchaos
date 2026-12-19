@@ -811,7 +811,18 @@
   });
 
   // ---------- MULTIPLAYER (LOBBY) ----------
-  const MP = { socket: null, connected: false, playerId: localStorage.getItem('kc_mp_player_id') || '', room: null };
+  const MP = {
+    connected: false,
+    playerId: '',
+    room: null,
+    auth: null,
+    db: null,
+    roomRef: null,
+    roomListener: null,
+    slotRef: null,
+    slotIndex: -1,
+    connectionRef: null,
+  };
   function mpSetStatus(msg, isError = false) {
     const st = $('mp-status');
     const er = $('mp-error');
@@ -873,89 +884,177 @@
       });
     }
   }
-  function getMpServerUrl() {
-    const cfg = (window.Game && window.Game.MULTIPLAYER_SERVER) ? String(window.Game.MULTIPLAYER_SERVER).trim() : '';
-    if (cfg) return cfg.replace(/\/$/, '');
-    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') return 'http://localhost:3000';
-    return 'https://kernel-chaos-server.onrender.com';
+  const MP_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function makeMpCode() {
+    let code = '';
+    for (let i = 0; i < 5; i++) code += MP_CODE_CHARS[Math.floor(Math.random() * MP_CODE_CHARS.length)];
+    return code;
   }
-  function ensureMpSocket() {
-    if (MP.socket) return MP.socket;
-    if (typeof io === 'undefined') {
-      mpSetStatus('Socket.IO belum termuat. Cek koneksi/CDN.', true);
-      return null;
+  async function ensureMpFirebase() {
+    if (MP.auth && MP.db && MP.auth.currentUser) return MP.auth.currentUser;
+    const cfg = window.Game.FIREBASE_CONFIG;
+    if (!cfg || !cfg.apiKey || cfg.apiKey === 'ISI_API_KEY' || !cfg.databaseURL || cfg.databaseURL === 'ISI_DATABASE_URL') {
+      throw new Error('Firebase belum disetel. Isi konfigurasi di js/firebase-config.js.');
     }
-    const url = getMpServerUrl();
-    mpSetStatus('Menghubungkan ke server...');
-    const socket = io(url, {
-      transports: ['websocket', 'polling'],
-      auth: { playerId: MP.playerId || undefined },
-    });
-    MP.socket = socket;
-    socket.on('connect', () => {
-      MP.connected = true;
-      mpSetStatus(MP.room ? `Terhubung ke room ${MP.room.code}.` : 'Terhubung ke server.');
-    });
-    socket.on('disconnect', () => {
-      MP.connected = false;
-      mpSetStatus('Terputus dari server. Coba lagi.', true);
-    });
-    socket.on('connect_error', () => {
-      MP.connected = false;
-      mpSetStatus('Gagal terhubung ke server multiplayer (server mungkin sedang sleep).', true);
-    });
-    socket.on('room:update', (room) => {
-      MP.room = room;
-      renderMpRoom();
-      if (room?.code) mpSetStatus(`Room ${room.code} aktif.`);
-    });
-    return socket;
-  }
-  function mpEmit(event, payload) {
-    return new Promise((resolve) => {
-      const socket = ensureMpSocket();
-      if (!socket) return resolve({ ok: false, error: 'Socket tidak tersedia.' });
-      let done = false;
-      const timer = setTimeout(() => { if (done) return; done = true; resolve({ ok: false, error: 'Server tidak merespons (mungkin cold start). Coba lagi.' }); }, 12000);
-      socket.emit(event, payload, (res) => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        resolve(res || { ok: false, error: 'Respons server tidak valid.' });
+    if (typeof firebase === 'undefined') throw new Error('Firebase SDK gagal dimuat. Periksa koneksi internet.');
+    if (!firebase.apps.length) firebase.initializeApp(cfg);
+    MP.auth = firebase.auth();
+    MP.db = firebase.database();
+    if (!MP.connectionRef) {
+      MP.connectionRef = MP.db.ref('.info/connected');
+      MP.connectionRef.on('value', (snapshot) => {
+        MP.connected = snapshot.val() === true;
+        if (MP.connected && MP.room) mpSetStatus(`Terhubung ke room ${MP.room.code}.`);
+        else if (!MP.connected && MP.room) mpSetStatus('Koneksi terputus. Mencoba menyambung kembali...');
       });
-    });
+    }
+    if (!MP.auth.currentUser) {
+      const restoredUser = await new Promise((resolve, reject) => {
+        const unsubscribe = MP.auth.onAuthStateChanged((user) => {
+          unsubscribe();
+          resolve(user);
+        }, reject);
+      });
+      if (!restoredUser) await MP.auth.signInAnonymously();
+    }
+    MP.playerId = MP.auth.currentUser.uid;
+    localStorage.setItem('kc_mp_player_id', MP.playerId);
+    return MP.auth.currentUser;
+  }
+  function playerRecord(name) {
+    return {
+      uid: MP.playerId,
+      name: window.Game.normalizePlayerName(name),
+      avatar: runtime.playerAvatar || '',
+      joinedAt: Date.now(),
+    };
+  }
+  function listenMpRoom(code, slotIndex) {
+    if (MP.roomRef && MP.roomListener) MP.roomRef.off('value', MP.roomListener);
+    MP.roomRef = MP.db.ref(`rooms/${code}`);
+    MP.slotIndex = slotIndex;
+    MP.slotRef = MP.roomRef.child(`slots/slot${slotIndex}`);
+    MP.roomListener = (snapshot) => {
+      const data = snapshot.val();
+      if (!data) {
+        MP.room = null;
+        MP.roomRef = null;
+        MP.slotRef = null;
+        MP.slotIndex = -1;
+        localStorage.removeItem('kc_mp_room_code');
+        mpShowMenu();
+        return;
+      }
+      const players = Object.values(data.slots || {}).filter(Boolean).map((p) => ({
+        id: p.uid,
+        name: p.name,
+        avatar: p.avatar || '',
+      }));
+      if (!players.some((p) => p.id === MP.playerId)) {
+        MP.room = null;
+        MP.roomRef = null;
+        MP.slotRef = null;
+        MP.slotIndex = -1;
+        localStorage.removeItem('kc_mp_room_code');
+        mpShowMenu();
+        mpSetStatus('Kamu sudah keluar dari lobby.', true);
+        return;
+      }
+      MP.room = {
+        code: data.code || code,
+        players: players.map((p, index) => ({ ...p, isHost: index === 0 })),
+      };
+      renderMpRoom();
+      if (MP.connected) mpSetStatus(`Room ${MP.room.code} aktif.`);
+    };
+    MP.roomRef.on('value', MP.roomListener, (error) => mpSetStatus(error.message || 'Gagal membaca lobby.', true));
+    localStorage.setItem('kc_mp_room_code', code);
+  }
+  async function reserveSlot(roomRef, player, slotIndex) {
+    const slotRef = roomRef.child(`slots/slot${slotIndex}`);
+    const result = await slotRef.transaction((current) => {
+      if (current && current.uid !== MP.playerId) return;
+      return player;
+    }, undefined, false);
+    if (!result.committed) return false;
+    await slotRef.onDisconnect().remove();
+    return true;
   }
   async function mpCreateRoom() {
     const name = requirePlayerName();
     if (!name) { mpSetStatus('Isi nama dulu sebelum buat lobby.', true); return; }
-    const socket = ensureMpSocket();
-    if (!socket) return;
+    mpSetStatus('Menghubungkan ke Firebase...');
+    await ensureMpFirebase();
     mpSetStatus('Membuat lobby...');
-    const res = await mpEmit('room:create', { name, avatar: runtime.playerAvatar || '' });
-    if (!res.ok) { mpSetStatus(res.error || 'Gagal membuat lobby.', true); return; }
-    if (res.playerId) { MP.playerId = res.playerId; localStorage.setItem('kc_mp_player_id', MP.playerId); }
-    MP.room = res.room;
-    renderMpRoom();
-    mpSetStatus(`Lobby dibuat. Kode: ${res.room.code}`);
+    const player = playerRecord(name);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const code = makeMpCode();
+      const roomRef = MP.db.ref(`rooms/${code}`);
+      const createdAt = Date.now();
+      const result = await roomRef.transaction((current) => current === null ? {
+        code,
+        hostId: MP.playerId,
+        createdAt,
+        slots: { slot0: player },
+      } : undefined, undefined, false);
+      if (!result.committed) continue;
+      const slotRef = roomRef.child('slots/slot0');
+      await slotRef.onDisconnect().remove();
+      listenMpRoom(code, 0);
+      mpSetStatus(`Lobby dibuat. Kode: ${code}`);
+      return;
+    }
+    throw new Error('Gagal membuat kode lobby. Coba lagi.');
   }
   async function mpJoinRoom() {
     const name = requirePlayerName();
     if (!name) { mpSetStatus('Isi nama dulu sebelum masuk room.', true); return; }
     const code = String($('mp-code-input')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
     if (!code) { mpSetStatus('Kode room wajib diisi.', true); $('mp-code-input')?.focus(); return; }
-    const socket = ensureMpSocket();
-    if (!socket) return;
+    mpSetStatus('Menghubungkan ke Firebase...');
+    await ensureMpFirebase();
     mpSetStatus(`Masuk ke room ${code}...`);
-    const res = await mpEmit('room:join', { code, name, avatar: runtime.playerAvatar || '' });
-    if (!res.ok) { mpSetStatus(res.error || 'Gagal masuk room.', true); return; }
-    if (res.playerId) { MP.playerId = res.playerId; localStorage.setItem('kc_mp_player_id', MP.playerId); }
-    MP.room = res.room;
-    renderMpRoom();
-    mpSetStatus(`Berhasil masuk room ${res.room.code}.`);
+    const roomRef = MP.db.ref(`rooms/${code}`);
+    const snapshot = await roomRef.once('value');
+    const room = snapshot.val();
+    if (!room) { mpSetStatus('Room tidak ditemukan.', true); return; }
+    const slots = room.slots || {};
+    const existingIndex = Object.entries(slots).find(([, p]) => p?.uid === MP.playerId)?.[0];
+    let reservedIndex = existingIndex ? Number(existingIndex.replace('slot', '')) : -1;
+    const player = playerRecord(name);
+    if (reservedIndex >= 0) {
+      await reserveSlot(roomRef, player, reservedIndex);
+    } else {
+      for (let i = 0; i < 4; i++) {
+        if (slots[`slot${i}`]) continue;
+        if (await reserveSlot(roomRef, player, i)) { reservedIndex = i; break; }
+      }
+    }
+    if (reservedIndex < 0) { mpSetStatus('Room penuh (maks 4 pemain).', true); return; }
+    listenMpRoom(code, reservedIndex);
+    mpSetStatus(`Berhasil masuk room ${code}.`);
   }
   async function mpLeaveRoom() {
-    if (MP.socket && MP.connected) await mpEmit('room:leave', {});
+    if (MP.slotRef) {
+      try {
+        await MP.slotRef.onDisconnect().cancel();
+        await MP.slotRef.remove();
+      } catch (error) {
+        if (MP.connected) throw error;
+      }
+      const roomRef = MP.roomRef;
+      if (roomRef) {
+        const snapshot = await roomRef.once('value');
+        if (!Object.values(snapshot.val()?.slots || {}).some(Boolean)) await roomRef.remove();
+        if (MP.roomListener) roomRef.off('value', MP.roomListener);
+      }
+    }
     MP.room = null;
+    MP.roomRef = null;
+    MP.roomListener = null;
+    MP.slotRef = null;
+    MP.slotIndex = -1;
+    localStorage.removeItem('kc_mp_room_code');
     mpShowMenu();
     mpSetStatus('Kamu keluar dari lobby.');
   }
@@ -968,7 +1067,11 @@
     $('mp-screen').classList.add('flex');
     if (MP.room) renderMpRoom(); else mpShowMenu();
     mpSetStatus(MP.room ? `Room ${MP.room.code} aktif.` : 'Pilih buat lobby atau masukkan kode room.');
-    ensureMpSocket();
+    ensureMpFirebase().then(() => {
+      const savedCode = localStorage.getItem('kc_mp_room_code');
+      if (!MP.room && savedCode) mpSetStatus(`Hubungkan kembali ke lobby ${savedCode} dengan kodenya.`);
+      else mpSetStatus(MP.room ? `Room ${MP.room.code} aktif.` : 'Terhubung. Pilih buat lobby atau masukkan kode room.');
+    }).catch((error) => mpSetStatus(error.message || 'Gagal terhubung ke Firebase.', true));
   }
 
   $('btn-menu-vs-ai').addEventListener('click', () => {
