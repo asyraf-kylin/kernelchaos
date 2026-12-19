@@ -7,7 +7,7 @@
         ".validate": "newData.hasChildren(['code', 'hostId', 'createdAt']) && newData.child('code').val() == $code && newData.child('hostId').isString() && newData.child('createdAt').isNumber()",
         "slots": {
           "$slot": {
-            ".write": "auth != null && (data.child('uid').val() == auth.uid || (!data.exists() && newData.child('uid').val() == auth.uid && root.child('rooms').child($code).child('slots').numChildren() < 4))",
+            ".write": "auth != null && (data.child('uid').val() == auth.uid || (!data.exists() && newData.child('uid').val() == auth.uid))",
             ".validate": "$slot.matches(/^slot[0-3]$/) && newData.hasChildren(['uid', 'name', 'avatar', 'joinedAt']) && newData.child('uid').val() == auth.uid && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('avatar').isString() && newData.child('avatar').val().length <= 300000 && newData.child('joinedAt').isNumber()"
           }
         }
