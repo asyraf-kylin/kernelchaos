@@ -5,7 +5,7 @@ window.Game = window.Game || {};
 
   G.ASSET_BASE = 'assets/';
 
-  G.ASSETS = {
+G.ASSETS = {
     cardBack: 'cards/back.png',
     cards: {
       KERNEL_PANIC: 'cards/kernel_panic.png',
@@ -20,6 +20,10 @@ window.Game = window.Game || {};
       COOKIE: 'cards/cookie.png',
       PHISHING: 'cards/phishing.png',
       SPAM: 'cards/spam.png',
+      SUDO: 'cards/sudo.jpg',
+      FORK_BOMB: 'cards/fork.jpg',
+      ROLLBACK: 'cards/rollback.jpg',
+      GARBAGE: 'cards/garbage.jpg',
     },
     ui: {
       win: 'ui/win.png',
@@ -42,6 +46,10 @@ window.Game = window.Game || {};
     PEEK: { name: 'GIT LOG', desc: 'Lihat 3 kartu teratas dek secara rahasia, lalu kembalikan dengan urutan yang sama.', category: 'action' },
     SHUFFLE: { name: 'REHASH', desc: 'Kocok ulang seluruh dek.', category: 'action' },
     FAVOR: { name: 'PULL REQUEST', desc: 'Pilih 1 lawan. Lawan memilih 1 kartu dari tangannya untuk diberikan kepadamu.', category: 'action' },
+        SUDO: { name: 'SUDO', desc: 'Pilih 1 lawan dan ambil 1 kartu pilihannya secara paksa. Kebal terhadap Firewall.', category: 'action'},
+    FORK_BOMB: { name: 'FORK BOMB', desc: 'Lawan berikutnya wajib menarik 2 kartu tanpa bisa memainkan kartu Action.', category: 'action'},
+    GARBAGE: { name: 'GARBAGE COLLECTOR', desc: 'Ambil 1 kartu Action dari tumpukan buangan (discard pile) ke tanganmu, lalu kocok dek.', category: 'action'},
+    ROLLBACK: { name: 'SYSTEM ROLLBACK', desc: 'Batalkan efek kartu terakhir yang dimainkan dan kembalikan kartu tersebut ke posisi teratas dek.', category: 'nope'},
     NOPE: { name: 'FIREWALL', desc: 'Batalkan aksi pemain, termasuk Firewall lain. Tidak bisa membatalkan Kernel Panic atau Patch.', category: 'nope' },
     BUG: { name: 'BUG', desc: 'Kombo 2 kartu sama: curi 1 kartu acak dari lawan (buta).', category: 'combo' },
     COOKIE: { name: 'COOKIE', desc: 'Kombo 2 kartu sama: curi 1 kartu acak dari lawan (buta).', category: 'combo' },
