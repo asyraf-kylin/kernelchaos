@@ -66,7 +66,7 @@
           <div class="flex items-center justify-between gap-3 mb-3">
             <h3 class="text-sm font-bold text-white">Profil</h3>
             <div class="flex items-center gap-2">
-              <button id="btn-audio-toggle-lobby" type="button" class="w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition" title="Musik" aria-pressed="false">
+              <button id="btn-audio-toggle-lobby" type="button" class="w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition" title="Audio" aria-pressed="false">
                 <img id="audio-toggle-icon-lobby" src="assets/ui/icon-audio-off.svg" alt="Audio mati" class="w-4 h-4" draggable="false" />
               </button>
               <img src="assets/ui/icon-settings.svg" alt="" class="w-5 h-5 opacity-80" aria-hidden="true" draggable="false" />
@@ -188,7 +188,7 @@
   <main id="game-screen" class="hidden w-full flex flex-col px-3 sm:px-6">
     <!-- Tombol aturan + audio -->
     <div class="flex items-center justify-end gap-3 z-20">
-      <button id="btn-audio-toggle" title="Musik" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold text-slate-100 flex items-center justify-center transition backdrop-blur" aria-pressed="false">
+      <button id="btn-audio-toggle" title="Audio" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold text-slate-100 flex items-center justify-center transition backdrop-blur" aria-pressed="false">
         <img id="audio-toggle-icon" src="assets/ui/icon-audio-off.svg" alt="Audio mati" class="w-4 h-4" draggable="false" />
       </button>
       <button id="btn-rules-game" title="Help / Aturan" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold font-mono text-slate-100 flex items-center justify-center transition backdrop-blur">
@@ -361,6 +361,13 @@
   <div id="modal-steal" class="hidden fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-3xl bg-slate-900/95 border border-amber-400/40 rounded-2xl p-5 sm:p-6 shadow-2xl animate-slide-up text-center">
       <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-[11px] font-mono font-extrabold mb-2">KOMBO // CURI KARTU</div>
+      <div class="flex items-center justify-center gap-3 mb-3">
+        <img id="steal-player-avatar" src="assets/ui/avatar-default.svg" alt="" class="w-12 h-12 rounded-full object-cover border-2 border-amber-400/50 bg-slate-800 shadow-lg" draggable="false" />
+        <div class="min-w-0 text-left">
+          <p id="steal-player-role" class="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300"></p>
+          <p id="steal-player-name" class="max-w-[65vw] truncate text-sm font-bold text-white"></p>
+        </div>
+      </div>
       <h3 id="steal-title" class="text-lg sm:text-xl font-black text-white"></h3>
       <p id="steal-desc" class="text-xs text-slate-400 mt-1 mb-4"></p>
       <div id="steal-cards" class="steal-cards"></div>

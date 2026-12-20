@@ -93,6 +93,7 @@
   }
 
   function animateCardTransfer(typeId, fromPlayerId, toPlayerId) {
+    G.Audio?.playCardSound('TRANSFER');
     broadcastGameEvent(
       { kind: 'card-transfer', typeId, fromPlayerId, toPlayerId },
       (player) => ({
@@ -134,6 +135,7 @@
   }
 
   function animateCardDraw(typeId, playerId) {
+    G.Audio?.playCardSound('DRAW');
     broadcastGameEvent(
       { kind: 'card-draw', typeId, playerId },
       (guest) => ({ kind: 'card-draw', typeId: guest.id === playerId ? typeId : null, playerId })
@@ -694,11 +696,53 @@
           btn.type = 'button';
           btn.disabled = p.hand.length === 0;
           btn.className =
-            'w-full py-2.5 px-4 rounded-xl bg-slate-50 hover:bg-sky-50 border border-slate-200 hover:border-sky-400 flex items-center justify-between transition disabled:opacity-40 disabled:cursor-not-allowed';
-          btn.innerHTML =
-            '<span class="font-bold text-sm text-slate-900"></span><span class="text-xs font-mono text-sky-600 font-semibold"></span>';
-          btn.children[0].textContent = p.name + (p.isBot ? ' (AI)' : '');
-          btn.children[1].textContent = `${p.hand.length} kartu`;
+            'w-full min-h-[72px] py-2.5 px-3 rounded-xl bg-slate-50 hover:bg-sky-50 border border-slate-200 hover:border-sky-400 flex items-center gap-3 text-left transition disabled:opacity-40 disabled:cursor-not-allowed';
+          btn.setAttribute('aria-label', `${p.name}${p.isBot ? ' (AI)' : ''}, ${p.hand.length} kartu`);
+
+          const avatar = document.createElement('img');
+          avatar.src = p.avatarUrl || assetUrl('ui/avatar-default.svg');
+          avatar.alt = '';
+          avatar.draggable = false;
+          avatar.className = 'w-11 h-11 shrink-0 rounded-full object-cover border-2 border-slate-300 bg-slate-200';
+          avatar.onerror = () => {
+            avatar.onerror = null;
+            avatar.src = assetUrl('ui/avatar-default.svg');
+          };
+
+          const identity = document.createElement('span');
+          identity.className = 'flex-1 min-w-0';
+          const name = document.createElement('span');
+          name.className = 'block truncate font-bold text-sm text-slate-900';
+          name.textContent = p.name;
+          const role = document.createElement('span');
+          role.className = `inline-flex mt-1 px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold uppercase tracking-wide ${p.isBot ? 'bg-violet-100 text-violet-700' : 'bg-cyan-100 text-cyan-700'}`;
+          role.textContent = p.isBot ? 'AI' : 'Pemain';
+          identity.append(name, role);
+
+          const hand = document.createElement('span');
+          hand.className = 'flex items-center gap-2 shrink-0';
+          const cardStack = document.createElement('span');
+          cardStack.className = 'relative block w-8 h-8';
+          cardStack.setAttribute('aria-hidden', 'true');
+          [-5, 0, 5].forEach((offset, index) => {
+            const card = document.createElement('img');
+            card.src = assetUrl(ASSETS.cardBack);
+            card.alt = '';
+            card.draggable = false;
+            card.className = 'absolute top-0.5 w-[19px] h-[27px] rounded-[3px] border border-white/80 object-cover shadow-sm';
+            card.style.left = `${offset + 5}px`;
+            card.style.transform = `rotate(${(index - 1) * 12}deg)`;
+            cardStack.appendChild(card);
+          });
+          const count = document.createElement('span');
+          count.className = 'min-w-[48px] text-right text-xs font-mono text-sky-700 font-bold';
+          count.textContent = `${p.hand.length}`;
+          const countLabel = document.createElement('span');
+          countLabel.className = 'sr-only';
+          countLabel.textContent = 'kartu';
+          hand.append(cardStack, count, countLabel);
+
+          btn.append(avatar, identity, hand);
           btn.onclick = () => {
             $('modal-target').classList.add('hidden');
             resolve(p.id);
@@ -845,6 +889,7 @@
   }
 
   async function animateCardPlay(types, actorId) {
+    G.Audio?.playCardSound(types);
     broadcastGameEvent({ kind: 'card-play', types, actorId });
     const token = runtime.gameToken;
     const fromEl = seatEl(actorId);
@@ -920,6 +965,7 @@
   }
 
   function cardFx(type, ctx = {}) {
+    G.Audio?.playEffect(type);
     broadcastGameEvent({
       kind: 'card-fx',
       type,
@@ -1006,13 +1052,20 @@
       const modal = $('modal-steal');
       const list = $('steal-cards');
       const isPick = mode === 'pick';
+      const featuredPlayer = isPick ? target : thief;
+      const avatar = $('steal-player-avatar');
 
-      $('steal-title').textContent = isPick
-        ? `Pilih 1 kartu dari ${target.name}`
-        : `${thief.name} mencuri dari tanganmu!`;
+      $('steal-player-role').textContent = isPick ? 'PEMILIK KARTU' : 'PENCURI KARTU';
+      $('steal-player-name').textContent = featuredPlayer?.name || 'Pemain';
+      avatar.onerror = () => {
+        avatar.onerror = null;
+        avatar.src = assetUrl('ui/avatar-default.svg');
+      };
+      avatar.src = featuredPlayer?.avatarUrl || assetUrl('ui/avatar-default.svg');
+      $('steal-title').textContent = isPick ? 'Pilih satu kartu' : 'Mengambil kartu darimu!';
       $('steal-desc').textContent = isPick
-        ? 'Kartunya tertutup. Klik salah satu untuk mengambilnya.'
-        : 'Kartumu diacak dan satu kartu akan terungkap.';
+        ? 'Pilih kartu tertutup milik pemain ini untuk diambil.'
+        : 'Kartumu diacak; satu kartu akan dibuka untuk lawan.';
 
       list.innerHTML = '';
       list.classList.remove('locked');

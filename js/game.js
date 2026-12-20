@@ -652,6 +652,7 @@
     const winner = state.players.find((p) => p.id === state.winnerId) || state.players.find((p) => p.alive) || null;
     const human = state.players.find((p) => p.id === localPlayerId()) || state.players[0];
     const win = !!(winner && human && winner.id === human.id);
+    G.Audio?.playEffect(win ? 'WIN' : 'LOSE');
     $('gameover-title').textContent = win ? 'Kamu Menang!' : 'Game Selesai';
     $('gameover-desc').textContent = win
       ? 'Semua lawan terkena Kernel Panic. Sistem berhasil diamankan.'
@@ -1614,14 +1615,290 @@
 
 
   G.Audio = (() => {
+    const MUSIC_VOLUME = 0.2;
+    const SFX_GAIN = 1.6;
     const tracks = {
       lobby: new Audio(assetUrl(ASSETS.audio.lobby)),
       game: new Audio(assetUrl(ASSETS.audio.game)),
     };
-    Object.values(tracks).forEach((a) => { a.loop = true; a.preload = 'none'; a.volume = 0.35; });
+    Object.values(tracks).forEach((a) => { a.loop = true; a.preload = 'none'; a.volume = MUSIC_VOLUME; });
     let enabled = localStorage.getItem('kc_audio_enabled') === '1';
     let current = null;
     let desired = 'lobby';
+    let audioContext = null;
+    let sfxOutput = null;
+
+    function getAudioContext() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return null;
+      if (!audioContext) audioContext = new AudioContextClass();
+      if (audioContext.state === 'suspended') void audioContext.resume();
+      return audioContext;
+    }
+
+    function getSfxOutput(ctx) {
+      if (sfxOutput) return sfxOutput;
+      const gain = ctx.createGain();
+      const compressor = ctx.createDynamicsCompressor();
+      gain.gain.value = SFX_GAIN;
+      compressor.threshold.value = -12;
+      compressor.knee.value = 8;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.16;
+      gain.connect(compressor);
+      compressor.connect(ctx.destination);
+      sfxOutput = gain;
+      return sfxOutput;
+    }
+
+    function playTone(ctx, [frequency, delay, duration, waveform, volume, endFrequency = frequency]) {
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = ctx.currentTime + delay;
+      oscillator.type = waveform;
+      oscillator.frequency.setValueAtTime(frequency, start);
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), start + duration);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(volume, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      oscillator.connect(gain);
+      gain.connect(getSfxOutput(ctx));
+      oscillator.start(start);
+      oscillator.stop(start + duration + 0.01);
+    }
+
+    function playNoise(ctx, {
+      delay = 0,
+      duration = 0.08,
+      volume = 0.05,
+      filterType = 'bandpass',
+      frequency = 1400,
+      endFrequency = frequency,
+      q = 0.8,
+      attack = 0.004,
+    } = {}) {
+      const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      const source = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      const start = ctx.currentTime + delay;
+      source.buffer = buffer;
+      filter.type = filterType;
+      filter.Q.value = q;
+      filter.frequency.setValueAtTime(frequency, start);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), start + duration);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(attack, duration / 2));
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(getSfxOutput(ctx));
+      source.start(start);
+    }
+
+    function cardFlick(ctx, delay = 0, strength = 1) {
+      playNoise(ctx, {
+        delay,
+        duration: 0.028,
+        volume: 0.1 * strength,
+        frequency: 2300,
+        endFrequency: 850,
+        q: 0.9,
+      });
+      playNoise(ctx, {
+        delay: delay + 0.018,
+        duration: 0.05,
+        volume: 0.035 * strength,
+        filterType: 'lowpass',
+        frequency: 620,
+        endFrequency: 260,
+        q: 0.65,
+      });
+      playTone(ctx, [1050, delay, 0.018, 'triangle', 0.012, 260]);
+    }
+
+    function cardSlide(ctx, delay = 0, duration = 0.12, strength = 1) {
+      playNoise(ctx, {
+        delay,
+        duration,
+        volume: 0.055 * strength,
+        frequency: 650,
+        endFrequency: 2400,
+        q: 0.55,
+      });
+    }
+
+    function cardRiffle(ctx, delay = 0, strength = 1) {
+      for (let i = 0; i < 12; i++) {
+        const offset = delay + i * 0.043 + Math.random() * 0.018;
+        const length = 0.026 + Math.random() * 0.035;
+        playNoise(ctx, {
+          delay: offset,
+          duration: length,
+          volume: (0.035 + Math.random() * 0.018) * strength,
+          frequency: 1250 + Math.random() * 1500,
+          endFrequency: 700 + Math.random() * 700,
+          q: 0.75,
+        });
+      }
+    }
+
+    function playCardSound(cards) {
+      if (!enabled) return;
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      const types = Array.isArray(cards) ? cards : [cards];
+      if (types[0] === 'DRAW') {
+        cardSlide(ctx, 0, 0.055, 0.8);
+        cardFlick(ctx, 0.045, 0.85);
+        return;
+      }
+      if (types[0] === 'TRANSFER') {
+        cardSlide(ctx, 0, 0.14, 0.9);
+        cardFlick(ctx, 0.12, 0.7);
+        return;
+      }
+      types.forEach((_, index) => {
+        const delay = index * 0.085;
+        cardSlide(ctx, delay, 0.075, 0.8);
+        cardFlick(ctx, delay + 0.06, 0.9);
+      });
+    }
+
+    function playExplosion(ctx) {
+      playTone(ctx, [78, 0, 0.72, 'sine', 0.16, 24]);
+      playNoise(ctx, {
+        duration: 0.48,
+        volume: 0.16,
+        filterType: 'lowpass',
+        frequency: 1050,
+        endFrequency: 75,
+        q: 0.55,
+        attack: 0.008,
+      });
+      playNoise(ctx, {
+        delay: 0.035,
+        duration: 0.58,
+        volume: 0.065,
+        filterType: 'lowpass',
+        frequency: 420,
+        endFrequency: 55,
+        q: 0.7,
+      });
+      for (let i = 0; i < 7; i++) {
+        playNoise(ctx, {
+          delay: 0.055 + Math.random() * 0.34,
+          duration: 0.018 + Math.random() * 0.035,
+          volume: 0.035 + Math.random() * 0.02,
+          filterType: 'highpass',
+          frequency: 2200 + Math.random() * 2400,
+          endFrequency: 900,
+          q: 0.7,
+        });
+      }
+    }
+
+    function playEffect(name) {
+      if (!enabled) return;
+      const ctx = getAudioContext();
+      if (!ctx) return;
+
+      switch (name) {
+        case 'KERNEL_PANIC':
+          playExplosion(ctx);
+          break;
+        case 'DEFUSE':
+          playNoise(ctx, { duration: 0.32, volume: 0.045, frequency: 2400, endFrequency: 4200, q: 0.6 });
+          playTone(ctx, [185, 0, 0.24, 'sine', 0.09, 520]);
+          playTone(ctx, [520, 0.18, 0.3, 'triangle', 0.045, 980]);
+          break;
+        case 'SKIP':
+          playNoise(ctx, { duration: 0.09, volume: 0.065, filterType: 'highpass', frequency: 1800, endFrequency: 500, q: 0.7 });
+          playTone(ctx, [310, 0.02, 0.11, 'triangle', 0.04, 110]);
+          break;
+        case 'ATTACK':
+          playTone(ctx, [125, 0, 0.24, 'sawtooth', 0.12, 42]);
+          playNoise(ctx, { duration: 0.19, volume: 0.11, filterType: 'lowpass', frequency: 1700, endFrequency: 110, q: 0.6, attack: 0.003 });
+          playNoise(ctx, { delay: 0.08, duration: 0.28, volume: 0.045, frequency: 350, endFrequency: 80, q: 0.65 });
+          break;
+        case 'PEEK':
+          playNoise(ctx, { duration: 0.28, volume: 0.045, frequency: 420, endFrequency: 3200, q: 1.2 });
+          playTone(ctx, [760, 0.2, 0.1, 'sine', 0.035, 1180]);
+          break;
+        case 'SHUFFLE':
+          cardRiffle(ctx, 0, 1.15);
+          break;
+        case 'FAVOR':
+          cardSlide(ctx, 0, 0.24, 1.1);
+          playTone(ctx, [260, 0.12, 0.13, 'triangle', 0.045, 540]);
+          break;
+        case 'NOPE':
+          playNoise(ctx, { duration: 0.1, volume: 0.085, filterType: 'highpass', frequency: 2600, endFrequency: 700, q: 0.8 });
+          playTone(ctx, [1150, 0, 0.09, 'square', 0.035, 240]);
+          playTone(ctx, [92, 0.07, 0.16, 'sine', 0.075, 48]);
+          break;
+        case 'BUG':
+          for (let i = 0; i < 4; i++) {
+            playNoise(ctx, { delay: i * 0.055, duration: 0.024, volume: 0.07, frequency: 600 + Math.random() * 2400, endFrequency: 350, q: 1.3 });
+          }
+          playTone(ctx, [160, 0, 0.16, 'sawtooth', 0.045, 690]);
+          break;
+        case 'COOKIE':
+          playTone(ctx, [740, 0, 0.12, 'sine', 0.045, 950]);
+          playTone(ctx, [1120, 0.1, 0.17, 'sine', 0.035, 820]);
+          playNoise(ctx, { delay: 0.08, duration: 0.08, volume: 0.025, frequency: 2800, endFrequency: 1500 });
+          break;
+        case 'PHISHING':
+          playNoise(ctx, { duration: 0.34, volume: 0.07, frequency: 3400, endFrequency: 260, q: 0.8 });
+          playTone(ctx, [390, 0, 0.34, 'sawtooth', 0.035, 82]);
+          break;
+        case 'SPAM':
+          for (let i = 0; i < 4; i++) {
+            playNoise(ctx, { delay: i * 0.075, duration: 0.035, volume: 0.075, frequency: 1700, endFrequency: 800, q: 0.8 });
+            playTone(ctx, [145, i * 0.075, 0.045, 'square', 0.035, 90]);
+          }
+          break;
+        case 'COMBO':
+          playTone(ctx, [95, 0, 0.28, 'sine', 0.12, 38]);
+          cardSlide(ctx, 0.02, 0.2, 1.2);
+          playNoise(ctx, { delay: 0.08, duration: 0.22, volume: 0.08, filterType: 'lowpass', frequency: 1400, endFrequency: 120, q: 0.7 });
+          break;
+        case 'WIN':
+          playTone(ctx, [523, 0, 0.16, 'triangle', 0.07]);
+          playTone(ctx, [659, 0.13, 0.16, 'triangle', 0.07]);
+          playTone(ctx, [784, 0.26, 0.16, 'triangle', 0.075]);
+          playTone(ctx, [1047, 0.4, 0.32, 'sine', 0.075]);
+          break;
+        case 'LOSE':
+          playTone(ctx, [440, 0, 0.18, 'triangle', 0.065, 370]);
+          playTone(ctx, [370, 0.17, 0.2, 'triangle', 0.06, 294]);
+          playTone(ctx, [294, 0.35, 0.35, 'sawtooth', 0.045, 185]);
+          break;
+        case 'UI_HOVER':
+          playTone(ctx, [1180, 0, 0.035, 'sine', 0.018, 920]);
+          break;
+        case 'UI_SELECT':
+          playNoise(ctx, { duration: 0.025, volume: 0.035, filterType: 'highpass', frequency: 2400, endFrequency: 1300 });
+          playTone(ctx, [560, 0, 0.055, 'triangle', 0.035, 390]);
+          break;
+        case 'UI_CONFIRM':
+          playNoise(ctx, { duration: 0.035, volume: 0.045, filterType: 'highpass', frequency: 2600, endFrequency: 1100 });
+          playTone(ctx, [480, 0, 0.07, 'triangle', 0.045, 680]);
+          playTone(ctx, [680, 0.045, 0.075, 'sine', 0.035, 850]);
+          break;
+        case 'UI_BACK':
+          playTone(ctx, [670, 0, 0.07, 'triangle', 0.035, 390]);
+          break;
+        case 'UI_TOGGLE':
+          playTone(ctx, [enabled ? 620 : 420, 0, 0.06, 'sine', 0.03, enabled ? 880 : 260]);
+          break;
+        default:
+          break;
+      }
+    }
 
     function syncButtons() {
       const on = enabled;
@@ -1641,7 +1918,7 @@
       desired = name;
       const next = tracks[name];
       if (!next) return;
-      if (current && current !== next) { current.pause(); current.currentTime = 0; }
+      if (current && current !== next) current.pause();
       current = next;
       if (!enabled) return;
       try { await next.play(); } catch (_) {}
@@ -1656,7 +1933,10 @@
       enabled = !!v;
       localStorage.setItem('kc_audio_enabled', enabled ? '1' : '0');
       syncButtons();
-      if (enabled) await play(desired);
+      if (enabled) {
+        getAudioContext();
+        await play(desired);
+      }
       else { Object.values(tracks).forEach((a) => a.pause()); }
     }
 
@@ -1668,13 +1948,31 @@
     });
 
     syncButtons();
-    return { play, stop, toggle, setEnabled, unlockAndPlay, syncButtons, get enabled() { return enabled; } };
+    return { play, stop, toggle, setEnabled, unlockAndPlay, syncButtons, playCardSound, playEffect, get enabled() { return enabled; } };
   })();
 
   const audioBtn = $('btn-audio-toggle');
   const audioBtnLobby = $('btn-audio-toggle-lobby');
   if (audioBtn) audioBtn.addEventListener('click', () => G.Audio.toggle());
   if (audioBtnLobby) audioBtnLobby.addEventListener('click', () => G.Audio.toggle());
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('#lobby-screen button, #ai-settings-screen button, #online-screen button');
+    if (!button || button.disabled) return;
+    if (button.id.includes('audio-toggle')) {
+      G.Audio.playEffect('UI_TOGGLE');
+    } else if (button.id.includes('back') || button.id.includes('leave') || button.id.includes('close') || button.id.includes('cancel')) {
+      G.Audio.playEffect('UI_BACK');
+    } else if (button.matches('.lobby-menu-option, #btn-start-game, #btn-online-create, #btn-online-join')) {
+      G.Audio.playEffect('UI_CONFIRM');
+    } else {
+      G.Audio.playEffect('UI_SELECT');
+    }
+  });
+  document.addEventListener('pointerover', (event) => {
+    const option = event.target.closest('#lobby-screen .lobby-menu-option, #ai-settings-screen .bot-opt');
+    if (!option || (event.relatedTarget instanceof Node && option.contains(event.relatedTarget))) return;
+    G.Audio.playEffect('UI_HOVER');
+  });
   document.addEventListener('pointerdown', () => {
     if (G.Audio && G.Audio.enabled) {
       G.Audio.unlockAndPlay($('game-screen').classList.contains('hidden') ? 'lobby' : 'game');

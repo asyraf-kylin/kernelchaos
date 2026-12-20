@@ -96,8 +96,10 @@ background, scenery, crowded scene, text, logo, watermark, blurry, low-res, crop
 
 ## 2) Musik / Audio (Lobby + In-Game)
 
-Sekarang sistem audio sudah disiapkan (tombol toggle musik di lobby & saat game).
-Tapi **file musiknya belum diisi**. Kamu tinggal taruh file di folder:
+Efek suara kartu dan kejadian game dibuat langsung oleh Web Audio API, jadi tidak membutuhkan file aset tambahan. Gerakan kartu memakai bunyi flick, gesek, dan kocok; setiap skill menambahkan efeknya sendiri. Kernel Panic punya efek ledakan berlapis. Menu lobby dan pengaturan juga punya bunyi hover/pilih. Semua efek mengikuti tombol **Audio** di lobby dan saat game.
+Level efek suara dibuat lebih menonjol dari musik latar, dengan kompresor untuk menahan puncak volume.
+
+Musik latar memakai sistem audio yang sama, tetapi **file musiknya belum diisi**. Kamu tinggal taruh file di folder:
 
 - `assets/audio/lobby.ogg` (musik lobby/menu)
 - `assets/audio/game.ogg` (musik saat permainan)
@@ -152,7 +154,8 @@ audio: {
 
 ### Catatan teknis audio di project ini
 - Musik tidak dipaksa autoplay (browser sering blokir). Musik mulai setelah interaksi user (klik tombol/overlay).
-- Toggle musik tersedia (lobby & in-game), dan preferensi disimpan di `localStorage`.
+- Saat berpindah antara lobby dan game, lagu sebelumnya dijeda dan dilanjutkan dari posisi terakhir saat kembali.
+- Toggle audio tersedia (lobby & in-game), dan preferensi disimpan di `localStorage`.
 - Kalau file audio belum ada, game tetap jalan normal (tidak error fatal).
 
 ---
@@ -164,5 +167,5 @@ audio: {
 - [ ] Ukuran kanvas kedua karakter sama (mis. 1200x1500)
 - [ ] `assets/audio/lobby.ogg` bisa diputar di lobby
 - [ ] `assets/audio/game.ogg` bisa diputar saat mulai game
-- [ ] Toggle audio berfungsi
+- [ ] Toggle audio mengaktifkan/nonaktifkan musik dan efek suara
 - [ ] Jika intro diaktifkan kembali, story muncul saat refresh/masuk web
