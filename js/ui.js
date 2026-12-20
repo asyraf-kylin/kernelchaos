@@ -972,7 +972,7 @@
         : `${thief.name} mencuri dari tanganmu!`;
       $('steal-desc').textContent = isPick
         ? 'Kartunya tertutup. Klik salah satu untuk mengambilnya.'
-        : 'Kartumu diacak lalu dipilih secara acak...';
+        : 'Kartumu diacak dan satu kartu akan terungkap.';
 
       list.innerHTML = '';
       list.classList.remove('locked');
