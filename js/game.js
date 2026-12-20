@@ -22,11 +22,17 @@
     askHumanNope,
   } = G;
 
+  const NEW_SPECIAL_TYPES = ['SUDO', 'FORK_BOMB', 'ROLLBACK', 'GARBAGE'];
+
   function buildActionDeck() {
-    const types = ['SKIP', 'ATTACK', 'PEEK', 'SHUFFLE', 'FAVOR', 'NOPE', 'BUG', 'COOKIE', 'PHISHING', 'SPAM'];
+    const types = [
+      'SKIP', 'ATTACK', 'PEEK', 'SHUFFLE', 'FAVOR', 'NOPE', 'BUG', 'COOKIE', 'PHISHING', 'SPAM',
+      ...NEW_SPECIAL_TYPES,
+    ];
     const deck = [];
     for (const t of types) {
-      for (let i = 0; i < 4; i++) deck.push(makeCard(t));
+      const count = NEW_SPECIAL_TYPES.includes(t) ? 2 : 4;
+      for (let i = 0; i < count; i++) deck.push(makeCard(t));
     }
     return shuffleArray(deck);
   }
@@ -113,11 +119,11 @@
 
     showScreen('game');
 
-    const players = [{ id: 0, name: runtime.playerName, avatarUrl: runtime.playerAvatar || '', isBot: false, alive: true, hand: [], knownTop: null, knownTop3: null }];
+    const players = [{ id: 0, name: runtime.playerName, avatarUrl: runtime.playerAvatar || '', isBot: false, alive: true, hand: [], knownTop: null, knownTop3: null, forkLocked: false }];
     for (let i = 0; i < runtime.selectedBotCount; i++) {
       const profile = (window.Game.BOT_PROFILES && window.Game.BOT_PROFILES[i]) || { name: `Bot-${i + 1}`, avatar: '' };
       const avatarUrl = profile.avatar ? (profile.avatar.startsWith('data:') || profile.avatar.startsWith('http') ? profile.avatar : (window.Game.ASSET_BASE + profile.avatar)) : '';
-      players.push({ id: i + 1, name: profile.name || `Bot-${i + 1}`, avatarUrl, isBot: true, alive: true, hand: [], knownTop: null, knownTop3: null });
+      players.push({ id: i + 1, name: profile.name || `Bot-${i + 1}`, avatarUrl, isBot: true, alive: true, hand: [], knownTop: null, knownTop3: null, forkLocked: false });
     }
 
     const deck = buildActionDeck();
@@ -160,6 +166,7 @@
   function getPlayerIndexById(id) {
     return runtime.state.players.findIndex((p) => p.id === id);
   }
+
   function removeCardFromHand(playerId, uid) {
     const p = getPlayerById(playerId);
     if (!p) return null;
@@ -244,7 +251,8 @@
 
   function chooseBotFavorCardToGive(bot) {
     const priority = {
-      DEFUSE: 100, NOPE: 80, ATTACK: 70, SKIP: 60, SHUFFLE: 50, PEEK: 40, FAVOR: 35,
+      DEFUSE: 100, SUDO: 90, NOPE: 80, ROLLBACK: 80, ATTACK: 70, FORK_BOMB: 70,
+      SKIP: 60, GARBAGE: 55, SHUFFLE: 50, PEEK: 40, FAVOR: 35,
       BUG: 10, COOKIE: 10, PHISHING: 10, SPAM: 10, KERNEL_PANIC: 0,
     };
     let best = bot.hand[0];
@@ -258,13 +266,17 @@
   async function playActionCard(playerId, card, forcedTargetId = null) {
     const state = runtime.state;
     const player = getPlayerById(playerId);
-    const playerIdx = getPlayerIndexById(playerId);
     const meta = CARD_TYPES[card.type];
     let targetId = null;
 
+    if (player.forkLocked && meta.category === 'action') {
+      renderAll();
+      return;
+    }
+
     state.busy = true;
 
-    if (card.type === 'FAVOR') {
+    if (card.type === 'FAVOR' || card.type === 'SUDO') {
       const others = state.players.filter((p) => p.alive && p.id !== player.id && p.hand.length > 0);
       if (others.length === 0) {
         state.busy = false;
@@ -275,10 +287,11 @@
         targetId = forcedTargetId;
       } else if (player.id === localPlayerId()) {
         renderAll();
-        targetId = await chooseTargetModal(
-          'PULL REQUEST / FAVOR',
-          'Pilih lawan yang akan diminta 1 kartu. (Sesuai aturan: lawan memilih kartu apa yang diberikan.)'
-        );
+        const modalTitle = card.type === 'SUDO' ? 'SUDO // ROOT ACCESS' : 'PULL REQUEST / FAVOR';
+        const modalDesc = card.type === 'SUDO'
+          ? 'Pilih lawan untuk mengambil 1 kartu pilihannya secara paksa (Kebal Firewall).'
+          : 'Pilih lawan yang akan diminta 1 kartu. (Sesuai aturan: lawan memilih kartu apa yang diberikan.)';
+        targetId = await chooseTargetModal(modalTitle, modalDesc);
         if (targetId === null) {
           state.busy = false;
           renderAll();
@@ -291,7 +304,16 @@
         targetId = (Math.random() < 0.75 ? sortedTargets[0] : others[Math.floor(Math.random() * others.length)]).id;
       }
       triggerPlayerFx(player.id, 'favor', 1600);
-      triggerPlayerFx(targetId, 'favor', 1600);
+      triggerPlayerFx(targetId, card.type === 'SUDO' ? 'attack' : 'favor', 1600);
+    }
+
+    if (card.type === 'GARBAGE') {
+      const actionDiscard = state.discard.filter((c) => CARD_TYPES[c.type]?.category === 'action');
+      if (actionDiscard.length === 0) {
+        state.busy = false;
+        renderAll();
+        return;
+      }
     }
 
     removeCardFromHand(player.id, card.uid);
@@ -300,7 +322,10 @@
     state.discard.push(card);
     renderAll();
 
-    const cancelled = await resolveNopeChain(player.id, meta.name, card.type);
+    const cancelled = card.type === 'SUDO'
+      ? false
+      : await resolveNopeChain(player.id, meta.name, card.type, card);
+
     if (cancelled) {
       state.busy = false;
       renderAll();
@@ -311,7 +336,7 @@
       return;
     }
 
-    if (card.type !== 'ATTACK') {
+    if (card.type !== 'ATTACK' && card.type !== 'FORK_BOMB') {
       await G.cardFx(card.type, { actorId: player.id, targetId });
     }
 
@@ -320,12 +345,14 @@
       return;
     }
 
-    if (card.type === 'ATTACK') {
+    if (card.type === 'ATTACK' || card.type === 'FORK_BOMB') {
+      player.forkLocked = false;
       state.turnsRemaining = state.turnsRemaining > 1 ? state.turnsRemaining + 2 : 2;
       advanceToNextAlivePlayer();
       const victim = state.players[state.currentPlayerIdx];
+      if (card.type === 'FORK_BOMB') victim.forkLocked = true;
       triggerPlayerFx(victim.id, 'attack', 1500);
-      await G.cardFx('ATTACK', { actorId: player.id, targetId: victim.id });
+      await G.cardFx(card.type, { actorId: player.id, targetId: victim.id });
       state.busy = false;
       renderAll();
       if (victim.isBot) {
@@ -362,15 +389,58 @@
         triggerPlayerFx(target.id, 'favor', 1400);
         let chosen;
         if (target.isBot) {
-        chosen = chooseBotFavorCardToGive(target);
-      } else if (isOnline() && isHost() && target.id !== localPlayerId()) {
-        chosen = await requestRemoteFavorChoice(target, player.name);
-      } else {
-        const chosenUid = await askHumanToGiveFavorCard(player.name);
-        chosen = target.hand.find((c) => c.uid === chosenUid) || chooseBotFavorCardToGive(target);
-      }
+          chosen = chooseBotFavorCardToGive(target);
+        } else if (isOnline() && isHost() && target.id !== localPlayerId()) {
+          chosen = await requestRemoteFavorChoice(target, player.name);
+        } else {
+          const chosenUid = await askHumanToGiveFavorCard(player.name);
+          chosen = target.hand.find((c) => c.uid === chosenUid) || chooseBotFavorCardToGive(target);
+        }
         if (G.animateCardTransfer) await G.animateCardTransfer(chosen.type, target.id, player.id);
         giveCardTo(target.id, player.id, chosen.uid);
+      }
+    }
+
+    if (card.type === 'SUDO') {
+      const target = getPlayerById(targetId);
+      if (target && target.alive && target.hand.length > 0) {
+        triggerPlayerFx(player.id, 'favor', 1400);
+        triggerPlayerFx(target.id, 'attack', 1400);
+        let chosen;
+        if (!player.isBot && player.id === localPlayerId()) {
+          const pickedUid = await G.showSudoPicker(target);
+          chosen = target.hand.find((c) => c.uid === pickedUid) || target.hand[0];
+        } else if (isOnline() && isHost() && !player.isBot && player.id !== localPlayerId()) {
+          const pickedUid = await requestRemoteSudoPick(player, target);
+          chosen = target.hand.find((c) => c.uid === pickedUid) || target.hand[0];
+        } else {
+          const priority = { DEFUSE: 100, SUDO: 90, NOPE: 80, ROLLBACK: 80, ATTACK: 70, FORK_BOMB: 70 };
+          chosen = [...target.hand].sort((a, b) => (priority[b.type] || 10) - (priority[a.type] || 10))[0];
+        }
+        if (G.animateCardTransfer) await G.animateCardTransfer(chosen.type, target.id, player.id);
+        giveCardTo(target.id, player.id, chosen.uid);
+      }
+    }
+
+    if (card.type === 'GARBAGE') {
+      const actionDiscard = state.discard.filter((c) => CARD_TYPES[c.type]?.category === 'action' && c.uid !== card.uid);
+      if (actionDiscard.length > 0) {
+        let chosen;
+        if (!player.isBot && player.id === localPlayerId()) {
+          const pickedUid = await G.showGarbagePicker(actionDiscard);
+          chosen = actionDiscard.find((c) => c.uid === pickedUid) || actionDiscard[actionDiscard.length - 1];
+        } else if (isOnline() && isHost() && !player.isBot && player.id !== localPlayerId()) {
+          const pickedUid = await requestRemoteGarbagePick(player, actionDiscard);
+          chosen = actionDiscard.find((c) => c.uid === pickedUid) || actionDiscard[actionDiscard.length - 1];
+        } else {
+          chosen = actionDiscard[Math.floor(Math.random() * actionDiscard.length)];
+        }
+        const idx = state.discard.findIndex((c) => c.uid === chosen.uid);
+        if (idx !== -1) state.discard.splice(idx, 1);
+        player.hand.push(chosen);
+        shuffleArray(state.deck);
+        clearKnownTops();
+        await G.cardFx('SHUFFLE', { actorId: player.id });
       }
     }
 
@@ -382,7 +452,11 @@
     }
   }
 
-  async function resolveNopeChain(actorId, actionLabel, typeId) {
+  function isReactionCard(card) {
+    return card && (card.type === 'NOPE' || card.type === 'ROLLBACK');
+  }
+
+  async function resolveNopeChain(actorId, actionLabel, typeId, playedCard = null) {
     const state = runtime.state;
     let isCancelled = false;
     let lastActorId = actorId;
@@ -391,40 +465,58 @@
       let someoneNoped = false;
       const responder = await askNopeResponder(lastActorId, actionLabel);
       if (responder) {
-        const nopeCard = responder.player.hand.find((c) => c.type === 'NOPE');
-        if (nopeCard) {
-          removeCardFromHand(responder.player.id, nopeCard.uid);
+        const reactionCard = responder.player.hand.find((c) => isReactionCard(c));
+        if (reactionCard) {
+          removeCardFromHand(responder.player.id, reactionCard.uid);
           renderAll();
-          await G.animateCardPlay(['NOPE'], responder.player.id);
-          state.discard.push(nopeCard);
+          await G.animateCardPlay([reactionCard.type], responder.player.id);
+          state.discard.push(reactionCard);
           isCancelled = !isCancelled;
           lastActorId = responder.player.id;
           someoneNoped = true;
           triggerPlayerFx(responder.player.id, 'nope', 1200);
           renderAll();
-          await G.cardFx('NOPE', { actorId: responder.player.id });
+          await G.cardFx(reactionCard.type, { actorId: responder.player.id });
+
+          if (reactionCard.type === 'ROLLBACK' && isCancelled && playedCard) {
+            const dIdx = state.discard.findIndex((c) => c.uid === playedCard.uid);
+            if (dIdx !== -1) {
+              const [restored] = state.discard.splice(dIdx, 1);
+              state.deck.unshift(restored);
+              clearKnownTops();
+            }
+          }
           continue;
         }
       }
 
       const botsWithNope = state.players.filter(
-        (p) => p.isBot && p.alive && p.id !== lastActorId && p.hand.some((c) => c.type === 'NOPE')
+        (p) => p.isBot && p.alive && p.id !== lastActorId && p.hand.some((c) => isReactionCard(c))
       );
       for (const bot of botsWithNope) {
-        const chance = typeId === 'ATTACK' ? 0.55 : typeId === 'FAVOR' ? 0.45 : 0.25;
+        const chance = (typeId === 'ATTACK' || typeId === 'FORK_BOMB') ? 0.55 : typeId === 'FAVOR' ? 0.45 : 0.25;
         if (Math.random() < chance) {
           await delay(650);
-          const nopeCard = bot.hand.find((c) => c.type === 'NOPE');
-          removeCardFromHand(bot.id, nopeCard.uid);
+          const reactionCard = bot.hand.find((c) => isReactionCard(c));
+          removeCardFromHand(bot.id, reactionCard.uid);
           renderAll();
-          await G.animateCardPlay(['NOPE'], bot.id);
-          state.discard.push(nopeCard);
+          await G.animateCardPlay([reactionCard.type], bot.id);
+          state.discard.push(reactionCard);
           isCancelled = !isCancelled;
           lastActorId = bot.id;
           someoneNoped = true;
           triggerPlayerFx(bot.id, 'nope', 1200);
           renderAll();
-          await G.cardFx('NOPE', { actorId: bot.id });
+          await G.cardFx(reactionCard.type, { actorId: bot.id });
+
+          if (reactionCard.type === 'ROLLBACK' && isCancelled && playedCard) {
+            const dIdx = state.discard.findIndex((c) => c.uid === playedCard.uid);
+            if (dIdx !== -1) {
+              const [restored] = state.discard.splice(dIdx, 1);
+              state.deck.unshift(restored);
+              clearKnownTops();
+            }
+          }
           break;
         }
       }
@@ -438,7 +530,7 @@
   async function askNopeResponder(lastActorId, actionLabel) {
     const state = runtime.state;
     const local = localPlayer();
-    const localNope = local?.hand.find((c) => c.type === 'NOPE');
+    const localNope = local?.hand.find((c) => isReactionCard(c));
     const canPromptLocal = !!(local && local.alive && local.id !== lastActorId && localNope && (!isOnline() || isHost()));
     const net = G.online?.NET;
     const remotePlayers = isOnline() && isHost()
@@ -447,7 +539,7 @@
         p.alive &&
         p.id !== lastActorId &&
         p.peerId &&
-        p.hand.some((c) => c.type === 'NOPE') &&
+        p.hand.some((c) => isReactionCard(c)) &&
         net?.hostConns?.has(p.peerId)
       )
       : [];
@@ -466,7 +558,7 @@
     const requests = remotePlayers.map((player) => {
       const reqId = `nope_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       runtime._pendingReqs.set(reqId, (payload) => {
-        const card = player.hand.find((c) => c.type === 'NOPE');
+        const card = player.hand.find((c) => isReactionCard(c));
         if (payload?.used && player.alive && card) {
           resolveRemoteWinner({ player, reqId });
         }
@@ -497,7 +589,6 @@
   async function drawCardForPlayer(playerId) {
     const state = runtime.state;
     const player = getPlayerById(playerId);
-    const playerIdx = getPlayerIndexById(playerId);
 
     if (state.deck.length === 0) {
       await endSingleTurn();
@@ -530,7 +621,6 @@
         shouldDefuse = !!r.used && !!defuseCard;
         player._remoteInsertIdx = Math.max(0, Math.min(runtime.state.deck.length, Number(r.insertIdx || 0)));
       } else if (isOnline() && !isHost() && player.id === localPlayerId()) {
-        // guest should not be here; host decides
         shouldDefuse = false;
       } else {
         shouldDefuse = await G.askHumanDefuse(Boolean(defuseCard));
@@ -540,6 +630,7 @@
     if (!shouldDefuse || !defuseCard) {
       player.panicPending = false;
       player.alive = false;
+      player.forkLocked = false;
       state.discard.push(drawn);
       G.clearPlayerFx(player.id);
       renderAll();
@@ -593,8 +684,10 @@
     const state = runtime.state;
     if (checkGameOver()) return;
 
+    const currentPlayer = state.players[state.currentPlayerIdx];
     state.turnsRemaining -= 1;
     if (state.turnsRemaining <= 0) {
+      if (currentPlayer) currentPlayer.forkLocked = false;
       state.turnsRemaining = 1;
       advanceToNextAlivePlayer();
     }
@@ -690,9 +783,15 @@
     renderAll();
     await delay(900);
 
+    if (bot.forkLocked) {
+      await drawCardForPlayer(bot.id);
+      return;
+    }
+
     if (bot.knownTop === 'KERNEL_PANIC') {
       const escapeCard =
         bot.hand.find((c) => c.type === 'ATTACK') ||
+        bot.hand.find((c) => c.type === 'FORK_BOMB') ||
         bot.hand.find((c) => c.type === 'SKIP') ||
         bot.hand.find((c) => c.type === 'SHUFFLE');
       if (escapeCard) {
@@ -701,13 +800,22 @@
       }
     }
 
+    const targets = state.players.filter((p) => p.alive && p.id !== bot.id && p.hand.length > 0);
+
+    const specialCard =
+      (targets.length > 0 && bot.hand.find((c) => c.type === 'SUDO')) ||
+      bot.hand.find((c) => c.type === 'FORK_BOMB') ||
+      (state.discard.some((c) => CARD_TYPES[c.type]?.category === 'action') && bot.hand.find((c) => c.type === 'GARBAGE'));
+    if (specialCard && Math.random() < 0.45) {
+      await playActionCard(bot.id, specialCard);
+      return;
+    }
+
     const peekCard = bot.hand.find((c) => c.type === 'PEEK');
     if (peekCard && !bot.knownTop && Math.random() < 0.4) {
       await playActionCard(bot.id, peekCard);
       return;
     }
-
-    const targets = state.players.filter((p) => p.alive && p.id !== bot.id && p.hand.length > 0);
 
     const pair = findComboPair(bot.hand);
     if (pair && targets.length > 0 && Math.random() < 0.45) {
@@ -723,6 +831,7 @@
     if (state.deck.length <= 12 || state.turnsRemaining > 1) {
       const tactical =
         bot.hand.find((c) => c.type === 'ATTACK') ||
+        bot.hand.find((c) => c.type === 'FORK_BOMB') ||
         bot.hand.find((c) => c.type === 'SKIP');
       if (tactical && Math.random() < 0.55) {
         await playActionCard(bot.id, tactical);
@@ -741,15 +850,19 @@
 
   function handlePlayerCardClick(card) {
     const state = runtime.state;
-    if (card.type === 'NOPE' && G.isNopeWindowOpen && G.isNopeWindowOpen()) {
+    if (isReactionCard(card) && G.isNopeWindowOpen && G.isNopeWindowOpen()) {
       G.resolveActiveNope(true);
       return;
     }
     const me = localPlayer();
-    if (!me || state.gameOver || state.busy || state.currentPlayerIdx !== state.players.findIndex(p=>p.id===me.id) || !me.alive) return;
+    if (!me || state.gameOver || state.busy || state.currentPlayerIdx !== state.players.findIndex(p => p.id === me.id) || !me.alive) return;
     const meta = CARD_TYPES[card.type];
 
     if (meta.category === 'defuse' || meta.category === 'nope') {
+      return;
+    }
+
+    if (me.forkLocked && meta.category === 'action') {
       return;
     }
 
@@ -782,7 +895,7 @@
           );
           state.selectedCardUids = [];
           if (targetId !== null) {
-            if (isOnline() && !isHost()) { state.busy = false; renderAll(); G.online?.sendIntent({ kind:'combo', cardType:c1.type, targetId }); return; }
+            if (isOnline() && !isHost()) { state.busy = false; renderAll(); G.online?.sendIntent({ kind: 'combo', cardType: c1.type, targetId }); return; }
             await playComboPair(me.id, targetId, c1.type);
           }
           state.busy = false;
@@ -795,21 +908,25 @@
       return;
     }
 
-    if (card.type === 'FAVOR') {
+    if (card.type === 'FAVOR' || card.type === 'SUDO') {
       state.selectedCardUids = [];
       run(async () => {
         state.busy = true; renderAll();
-        const targetId = await chooseTargetModal('PULL REQUEST / FAVOR', 'Pilih lawan yang akan diminta 1 kartu. (Lawan memilih kartu yang diberikan.)');
+        const modalTitle = card.type === 'SUDO' ? 'SUDO // ROOT ACCESS' : 'PULL REQUEST / FAVOR';
+        const modalDesc = card.type === 'SUDO'
+          ? 'Pilih lawan untuk mengambil 1 kartu pilihannya secara paksa (Kebal Firewall).'
+          : 'Pilih lawan yang akan diminta 1 kartu. (Lawan memilih kartu yang diberikan.)';
+        const targetId = await chooseTargetModal(modalTitle, modalDesc);
         state.busy = false;
         if (targetId == null) { renderAll(); return; }
-        if (isOnline() && !isHost()) { G.online?.sendIntent({ kind:'play', cardUid: card.uid, targetId }); renderAll(); return; }
+        if (isOnline() && !isHost()) { G.online?.sendIntent({ kind: 'play', cardUid: card.uid, targetId }); renderAll(); return; }
         await playActionCard(me.id, card, targetId);
       });
       return;
     }
 
     state.selectedCardUids = [];
-    if (isOnline() && !isHost()) { G.online?.sendIntent({ kind:'play', cardUid: card.uid }); return; }
+    if (isOnline() && !isHost()) { G.online?.sendIntent({ kind: 'play', cardUid: card.uid }); return; }
     run(() => playActionCard(localPlayerId(), card));
   }
 
@@ -818,7 +935,7 @@
     if (!state || state.gameOver || state.busy) return;
     const me = localPlayer();
     if (!me || !me.alive || state.players[state.currentPlayerIdx].id !== me.id) return;
-    if (isOnline() && !isHost()) { G.online?.sendIntent({ kind:'draw' }); return; }
+    if (isOnline() && !isHost()) { G.online?.sendIntent({ kind: 'draw' }); return; }
     state.busy = true;
     state.selectedCardUids = [];
     renderAll();
@@ -882,6 +999,7 @@
     const meta = CARD_TYPES[card.type];
 
     if (meta.category === 'defuse' || meta.category === 'nope') return;
+    if (me.forkLocked && meta.category === 'action') return;
 
     if (meta.category === 'combo') {
       const sel = state.selectedCardUids;
@@ -894,11 +1012,15 @@
       return;
     }
 
-    if (card.type === 'FAVOR') {
+    if (card.type === 'FAVOR' || card.type === 'SUDO') {
       state.selectedCardUids = [];
       run(async () => {
         state.busy = true; renderAll();
-        const targetId = await chooseTargetModal('PULL REQUEST / FAVOR', 'Pilih lawan yang akan diminta 1 kartu. (Lawan memilih kartu yang diberikan.)');
+        const modalTitle = card.type === 'SUDO' ? 'SUDO // ROOT ACCESS' : 'PULL REQUEST / FAVOR';
+        const modalDesc = card.type === 'SUDO'
+          ? 'Pilih lawan untuk mengambil 1 kartu pilihannya secara paksa (Kebal Firewall).'
+          : 'Pilih lawan yang akan diminta 1 kartu. (Lawan memilih kartu yang diberikan.)';
+        const targetId = await chooseTargetModal(modalTitle, modalDesc);
         state.busy = false;
         if (targetId == null) { renderAll(); return; }
         if (isOnline() && !isHost()) { G.online?.sendIntent({ kind: 'play', cardUid: card.uid, targetId }); renderAll(); return; }
@@ -920,10 +1042,13 @@
     if (state.players[state.currentPlayerIdx].id !== me.id) return;
     const card = me.hand.find((c) => c.uid === cardUid);
     if (!card) return;
+    const meta = CARD_TYPES[card.type];
+    if (me.forkLocked && meta.category === 'action') return;
+
     const target = getPlayerById(targetId);
     if (!target || !target.alive || target.id === me.id) return;
 
-    if (card.type === 'FAVOR') {
+    if (card.type === 'FAVOR' || card.type === 'SUDO') {
       state.selectedCardUids = [];
       if (isOnline() && !isHost()) { G.online?.sendIntent({ kind: 'play', cardUid: card.uid, targetId }); return; }
       run(() => playActionCard(me.id, card, targetId));
@@ -1076,33 +1201,6 @@
   G.handlePlayerCardClick = handlePlayerCardClick;
 
   // ===== ONLINE (host-authoritative P2P) =====
-  function cloneStateForPlayer(playerId) {
-    const st = runtime.state;
-    if (!st) return null;
-    return {
-      players: st.players.map(p => ({
-        id: p.id,
-        name: p.name,
-        avatarUrl: p.avatarUrl || '',
-        isBot: !!p.isBot,
-        alive: !!p.alive,
-        handCount: p.hand.length,
-        hand: p.id === playerId ? p.hand.map(c => ({ uid: c.uid, type: c.type })) : [],
-        knownTop: p.id === playerId ? p.knownTop : null,
-        knownTop3: p.id === playerId ? (p.knownTop3 ? [...p.knownTop3] : null) : null,
-      })),
-      deck: st.deck.map(c => ({ uid: c.uid, type: c.type })), // host keeps truth; guests won't see types except count? we'll sanitize
-      deckCount: st.deck.length,
-      discard: st.discard.map(c => ({ uid: c.uid, type: c.type })),
-      currentPlayerIdx: st.currentPlayerIdx,
-      turnsRemaining: st.turnsRemaining,
-      busy: !!st.busy,
-      selectedCardUids: pIdSel(st, playerId),
-      gameOver: !!st.gameOver,
-    };
-  }
-  function pIdSel(st, playerId) { return playerId === localPlayerId() ? [...st.selectedCardUids] : []; }
-
   function sanitizeStateForPlayer(playerId) {
     const st = runtime.state;
     if (!st) return null;
@@ -1113,6 +1211,7 @@
         avatarUrl: p.avatarUrl || '',
         isBot: !!p.isBot,
         alive: !!p.alive,
+        forkLocked: !!p.forkLocked,
         hand: p.id === playerId ? p.hand.map(c => ({ uid: c.uid, type: c.type })) : p.hand.map(() => ({ uid: -1, type: 'BACK' })),
         handCount: p.hand.length,
         panicPending: !!p.panicPending,
@@ -1167,11 +1266,16 @@
     if (isOnline() && isHost()) scheduleBroadcastState();
   };
 
-  function buildOnlineDeck(playerCount) {
-    const types = ['SKIP', 'ATTACK', 'PEEK', 'SHUFFLE', 'FAVOR', 'NOPE', 'BUG', 'COOKIE', 'PHISHING', 'SPAM'];
+  function buildOnlineDeck() {
+    const types = [
+      'SKIP', 'ATTACK', 'PEEK', 'SHUFFLE', 'FAVOR', 'NOPE', 'BUG', 'COOKIE', 'PHISHING', 'SPAM',
+      ...NEW_SPECIAL_TYPES,
+    ];
     const deck = [];
-    for (const t of types) for (let i = 0; i < 4; i++) deck.push(makeCard(t));
-    // scale a bit for 2 players to avoid too long? keep simple
+    for (const t of types) {
+      const count = NEW_SPECIAL_TYPES.includes(t) ? 2 : 4;
+      for (let i = 0; i < count; i++) deck.push(makeCard(t));
+    }
     return shuffleArray(deck);
   }
 
@@ -1200,10 +1304,11 @@
 
     const players = roster.map((p, idx) => ({
       id: (typeof p.id === 'number' ? p.id : idx),
-      name: p.name || `Player ${idx+1}`,
+      name: p.name || `Player ${idx + 1}`,
       avatarUrl: p.avatarUrl || '',
       isBot: false,
       alive: true,
+      forkLocked: false,
       hand: [],
       knownTop: null,
       knownTop3: null,
@@ -1216,7 +1321,6 @@
       p.hand.push(makeCard('DEFUSE'));
       for (let i = 0; i < 7; i++) p.hand.push(deck.shift());
     }
-    // extra defuses
     for (let i = 0; i < 2; i++) deck.push(makeCard('DEFUSE'));
     const kpCount = Math.max(1, players.length - 1);
     for (let i = 0; i < kpCount; i++) deck.push(makeCard('KERNEL_PANIC'));
@@ -1265,9 +1369,8 @@
     runtime.dragCardUid = null;
     runtime.uidCounter = 1;
     showScreen('game');
-    // state will arrive via game:state
     runtime.state = {
-      players: (payload.players || []).map(p => ({ id:p.id, name:p.name, avatarUrl:p.avatarUrl||'', isBot:false, alive:true, hand:[], handCount:0, knownTop:null, knownTop3:null })),
+      players: (payload.players || []).map(p => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl || '', isBot: false, alive: true, forkLocked: false, hand: [], handCount: 0, knownTop: null, knownTop3: null })),
       deck: [],
       discard: [],
       currentPlayerIdx: 0,
@@ -1286,7 +1389,6 @@
     if (!runtime.state) {
       runtime.state = st;
     } else {
-      // preserve local selection
       const sel = runtime.state.selectedCardUids || [];
       runtime.state = st;
       runtime.state.selectedCardUids = sel.filter(uid => {
@@ -1294,7 +1396,6 @@
         return me && me.hand && me.hand.some(c => c.uid === uid);
       });
     }
-    // normalize
     if (runtime.state && runtime.state.players) {
       runtime.state.players.forEach(p => {
         if (!Array.isArray(p.hand)) p.hand = [];
@@ -1352,19 +1453,63 @@
       const net = G.online?.NET;
       const peer = net?.players?.find(p => p.id === targetPlayer.id);
       if (!peer || !peer.peerId) { resolve(chooseBotFavorCardToGive(targetPlayer)); return; }
-      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       runtime._pendingReqs = runtime._pendingReqs || new Map();
       runtime._pendingReqs.set(reqId, (payload) => {
         const uid = payload?.cardUid;
         const card = targetPlayer.hand.find(c => c.uid === uid) || chooseBotFavorCardToGive(targetPlayer);
         resolve(card);
       });
-      G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'favor-give', requesterName, hand: targetPlayer.hand.map(c => ({ uid:c.uid, type:c.type })) });
-      // timeout fallback
+      G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'favor-give', requesterName, hand: targetPlayer.hand.map(c => ({ uid: c.uid, type: c.type })) });
       setTimeout(() => {
         if (runtime._pendingReqs && runtime._pendingReqs.has(reqId)) {
           runtime._pendingReqs.delete(reqId);
           resolve(chooseBotFavorCardToGive(targetPlayer));
+        }
+      }, 20000);
+    });
+  }
+
+  function requestRemoteSudoPick(actorPlayer, targetPlayer) {
+    return new Promise((resolve) => {
+      const peer = G.online?.NET?.players?.find(p => p.id === actorPlayer.id);
+      const fallback = () => targetPlayer.hand[0]?.uid;
+      if (!peer?.peerId) { resolve(fallback()); return; }
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      runtime._pendingReqs = runtime._pendingReqs || new Map();
+      runtime._pendingReqs.set(reqId, (payload) => resolve(payload?.cardUid ?? fallback()));
+      G.online.sendRequestToGuest(peer.peerId, {
+        reqId,
+        kind: 'sudo-pick',
+        targetName: targetPlayer.name,
+        hand: targetPlayer.hand.map(c => ({ uid: c.uid, type: c.type })),
+      });
+      setTimeout(() => {
+        if (runtime._pendingReqs && runtime._pendingReqs.has(reqId)) {
+          runtime._pendingReqs.delete(reqId);
+          resolve(fallback());
+        }
+      }, 20000);
+    });
+  }
+
+  function requestRemoteGarbagePick(actorPlayer, discardCards) {
+    return new Promise((resolve) => {
+      const peer = G.online?.NET?.players?.find(p => p.id === actorPlayer.id);
+      const fallback = () => discardCards[discardCards.length - 1]?.uid;
+      if (!peer?.peerId) { resolve(fallback()); return; }
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      runtime._pendingReqs = runtime._pendingReqs || new Map();
+      runtime._pendingReqs.set(reqId, (payload) => resolve(payload?.cardUid ?? fallback()));
+      G.online.sendRequestToGuest(peer.peerId, {
+        reqId,
+        kind: 'garbage-pick',
+        cards: discardCards.map(c => ({ uid: c.uid, type: c.type })),
+      });
+      setTimeout(() => {
+        if (runtime._pendingReqs && runtime._pendingReqs.has(reqId)) {
+          runtime._pendingReqs.delete(reqId);
+          resolve(fallback());
         }
       }, 20000);
     });
@@ -1376,7 +1521,7 @@
       const chooseRandomCard = () => cards[Math.floor(Math.random() * cards.length)]?.uid;
       if (!peer?.peerId) { resolve(chooseRandomCard()); return; }
 
-      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       runtime._pendingReqs = runtime._pendingReqs || new Map();
       runtime._pendingReqs.set(reqId, (payload) => {
         const selected = cards.find((card) => card.uid === payload?.cardUid);
@@ -1403,7 +1548,7 @@
       const peer = G.online?.NET?.players?.find((p) => p.id === targetPlayer.id);
       if (!peer?.peerId) { resolve(); return; }
 
-      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       runtime._pendingReqs = runtime._pendingReqs || new Map();
       runtime._pendingReqs.set(reqId, () => resolve());
       G.online.sendRequestToGuest(peer.peerId, {
@@ -1431,7 +1576,6 @@
   }
 
   async function handleGuestRequest(data) {
-    // data: {reqId, kind, ...}
     if (data.kind === 'nope-choice') {
       const used = await G.askHumanNope(data.description || 'Pemain memainkan kartu aksi.');
       G.online.sendResponse({ reqId: data.reqId, used });
@@ -1443,8 +1587,19 @@
     }
     if (data.kind === 'favor-give') {
       const hand = Array.isArray(data.hand) ? data.hand : (localPlayer()?.hand || []);
-      // build a fake state context for modal by temporarily using local hand
       const uid = await askHumanToGiveFavorCardRemote(data.requesterName || 'Lawan', hand);
+      G.online.sendResponse({ reqId: data.reqId, cardUid: uid });
+      return;
+    }
+    if (data.kind === 'sudo-pick') {
+      const hand = Array.isArray(data.hand) ? data.hand : [];
+      const uid = await G.showSudoPicker({ name: data.targetName || 'Lawan', hand });
+      G.online.sendResponse({ reqId: data.reqId, cardUid: uid });
+      return;
+    }
+    if (data.kind === 'garbage-pick') {
+      const cards = Array.isArray(data.cards) ? data.cards : [];
+      const uid = await G.showGarbagePicker(cards);
       G.online.sendResponse({ reqId: data.reqId, cardUid: uid });
       return;
     }
@@ -1534,12 +1689,12 @@
       const peer = net?.players?.find(p => p.id === targetPlayer.id);
       const hasDefuse = targetPlayer.hand.some(c => c.type === 'DEFUSE');
       if (!peer || !peer.peerId) { resolve({ used: false, insertIdx: 0 }); return; }
-      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       runtime._pendingReqs = runtime._pendingReqs || new Map();
       runtime._pendingReqs.set(reqId, (payload) => resolve({ used: !!payload?.used && hasDefuse, insertIdx: Number(payload?.insertIdx || 0) }));
       G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'defuse-choice', hasDefuse, deckSize: runtime.state.deck.length });
       setTimeout(() => {
-        if (runtime._pendingReqs && runtime._pendingReqs.has(reqId)) { runtime._pendingReqs.delete(reqId); resolve({ used:false, insertIdx:0 }); }
+        if (runtime._pendingReqs && runtime._pendingReqs.has(reqId)) { runtime._pendingReqs.delete(reqId); resolve({ used: false, insertIdx: 0 }); }
       }, 20000);
     });
   }
@@ -1549,15 +1704,14 @@
       const net = G.online?.NET;
       const peer = net?.players?.find(p => p.id === targetPlayer.id);
       if (!peer || !peer.peerId) { resolve(); return; }
-      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       runtime._pendingReqs = runtime._pendingReqs || new Map();
       runtime._pendingReqs.set(reqId, () => resolve());
-      G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'peek', cards: topCards.map(c=>({uid:c.uid,type:c.type})) });
+      G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'peek', cards: topCards.map(c => ({ uid: c.uid, type: c.type })) });
       setTimeout(() => { if (runtime._pendingReqs && runtime._pendingReqs.has(reqId)) { runtime._pendingReqs.delete(reqId); resolve(); } }, 20000);
     });
   }
 
-  // Wire callbacks for online module (merge, don't overwrite online.js API)
   G.online = Object.assign(G.online || {}, {
     onStartHost: () => { startOnlineHostGame(); },
     onStartGuest: (payload) => { applyGuestStart(payload); },
@@ -1611,8 +1765,6 @@
       }
     },
   });
-
-
 
   G.Audio = (() => {
     const MUSIC_VOLUME = 0.2;
@@ -1820,6 +1972,7 @@
           playTone(ctx, [310, 0.02, 0.11, 'triangle', 0.04, 110]);
           break;
         case 'ATTACK':
+        case 'FORK_BOMB':
           playTone(ctx, [125, 0, 0.24, 'sawtooth', 0.12, 42]);
           playNoise(ctx, { duration: 0.19, volume: 0.11, filterType: 'lowpass', frequency: 1700, endFrequency: 110, q: 0.6, attack: 0.003 });
           playNoise(ctx, { delay: 0.08, duration: 0.28, volume: 0.045, frequency: 350, endFrequency: 80, q: 0.65 });
@@ -1829,13 +1982,16 @@
           playTone(ctx, [760, 0.2, 0.1, 'sine', 0.035, 1180]);
           break;
         case 'SHUFFLE':
+        case 'GARBAGE':
           cardRiffle(ctx, 0, 1.15);
           break;
         case 'FAVOR':
+        case 'SUDO':
           cardSlide(ctx, 0, 0.24, 1.1);
           playTone(ctx, [260, 0.12, 0.13, 'triangle', 0.045, 540]);
           break;
         case 'NOPE':
+        case 'ROLLBACK':
           playNoise(ctx, { duration: 0.1, volume: 0.085, filterType: 'highpass', frequency: 2600, endFrequency: 700, q: 0.8 });
           playTone(ctx, [1150, 0, 0.09, 'square', 0.035, 240]);
           playTone(ctx, [92, 0.07, 0.16, 'sine', 0.075, 48]);

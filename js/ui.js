@@ -5,7 +5,6 @@
   let activeNopeResolver = null;
 
   function notify() {
-    // Log/toast dinonaktifkan; status disampaikan lewat animasi ikon & indikator meja.
   }
 
   function broadcastGameEvent(event, forGuest = () => event) {
@@ -59,7 +58,8 @@
     if (fx === 'favor') return { text: 'MINTA / TARGET', color: 'text-amber-600 font-extrabold' };
     if (fx === 'defuse') return { text: 'PATCHED!', color: 'text-emerald-600 font-extrabold' };
     if (fx === 'nope') return { text: 'FIREWALL!', color: 'text-violet-600 font-extrabold' };
-    if (fx === 'attack') return { text: 'KENA DDOS!', color: 'text-orange-400 font-extrabold' };
+    if (fx === 'attack') return { text: 'KENA SERANGAN!', color: 'text-orange-400 font-extrabold' };
+    if (player.forkLocked) return { text: 'FORK LOCKED', color: 'text-amber-400 font-extrabold' };
     if (isTurn) return { text: 'GILIRAN', color: 'text-cyan-300 font-extrabold' };
     return { text: 'STANDBY', color: 'text-slate-500' };
   }
@@ -288,7 +288,7 @@
     renderBots();
     renderCenter();
     renderPlayerHand();
-    try { window.Game.afterRender && window.Game.afterRender(); } catch(e) { console.error(e); }
+    try { window.Game.afterRender && window.Game.afterRender(); } catch (e) { console.error(e); }
   }
 
   function renderBots() {
@@ -299,7 +299,7 @@
     const key = JSON.stringify({
       current: state.players[state.currentPlayerIdx]?.id,
       gameOver: state.gameOver,
-      bots: bots.map((bot) => [bot.id, bot.name, bot.alive, bot.hand.length, bot.avatarUrl || '', !!bot.panicPending, runtime.playerFx[bot.id] || '']),
+      bots: bots.map((bot) => [bot.id, bot.name, bot.alive, bot.hand.length, bot.avatarUrl || '', !!bot.panicPending, !!bot.forkLocked, runtime.playerFx[bot.id] || '']),
     });
     if (key === botsRenderKey) return;
     botsRenderKey = key;
@@ -374,15 +374,15 @@
           <span class="bot-count-badge">${count}</span>
         </div>
       `;
-      seat.querySelector('.bot-nameplate').textContent = bot.name + (bot.isBot ? '' : '');
+      seat.querySelector('.bot-nameplate').textContent = bot.name;
       setAvatarContent(seat.querySelector('.bot-avatar'), bot.name, bot.avatarUrl || '', initials);
       seat.querySelector('.stack-slot').replaceWith(stack);
       container.appendChild(seat);
     });
   }
 
-  function renderKernelPanicMeter(kpInDeck, deckLen, known) {
-    const human = runtime.state.players.find(p=>p.id===localPlayerId()) || runtime.state.players[0];
+  function renderKernelPanicMeter(kpInDeck, deckLen) {
+    const human = runtime.state.players.find(p => p.id === localPlayerId()) || runtime.state.players[0];
     const pct = deckLen > 0 ? Math.round((kpInDeck / deckLen) * 100) : 0;
 
     const badge = $('kp-count-badge');
@@ -533,9 +533,11 @@
 
     const spectating = !player.alive && !state.gameOver;
     const isPanicking = player.alive && (player.panicPending || runtime.playerFx[player.id] === 'panic');
-    $('player-status-badge').textContent = player.alive ? (isPanicking ? 'KERNEL PANIC!' : 'ONLINE') : (spectating ? 'SPECTATOR' : 'ELIMINASI');
+    $('player-status-badge').textContent = player.alive
+      ? (isPanicking ? 'KERNEL PANIC!' : (player.forkLocked ? 'FORK LOCKED' : 'ONLINE'))
+      : (spectating ? 'SPECTATOR' : 'ELIMINASI');
     $('player-status-badge').className = player.alive
-      ? (isPanicking ? 'font-bold text-rose-400' : 'font-bold text-emerald-400')
+      ? (isPanicking ? 'font-bold text-rose-400' : (player.forkLocked ? 'font-bold text-amber-400' : 'font-bold text-emerald-400'))
       : (spectating ? 'font-bold text-amber-400' : 'font-bold text-rose-400');
 
     const countEl = $('player-card-count');
@@ -561,23 +563,27 @@
     sorted.forEach((card) => {
       const meta = CARD_TYPES[card.type];
       const isNew = !runtime.knownHandUids.has(card.uid);
+      const lockedByFork = !!(player.forkLocked && meta.category === 'action');
+      const canPlayCard = isMyTurn && !lockedByFork;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.uid = String(card.uid);
       btn.dataset.type = card.type;
-      btn.draggable = isMyTurn;
-      btn.title = `${meta.name} — ${meta.desc}`;
+      btn.draggable = canPlayCard;
+      btn.title = lockedByFork
+        ? `${meta.name} — Terkunci oleh Fork Bomb! Kamu wajib menarik kartu.`
+        : `${meta.name} — ${meta.desc}`;
       const selected = state.selectedCardUids.includes(card.uid);
       btn.className = [
         'playing-card shrink-0 focus:outline-none',
-        (isNew && isMyTurn) ? 'is-new' : '',
-        (selected && isMyTurn) ? 'selected' : '',
-        isMyTurn ? '' : 'is-locked opacity-90',
+        (isNew && canPlayCard) ? 'is-new' : '',
+        (selected && canPlayCard) ? 'selected' : '',
+        canPlayCard ? '' : 'is-locked opacity-75',
       ].join(' ');
       btn.appendChild(createCardFace(card.type, 'w-full'));
       btn.addEventListener('click', () => G.handlePlayerCardClick(card));
       btn.addEventListener('dragstart', (e) => {
-        if (!isMyTurn) { e.preventDefault(); return; }
+        if (!canPlayCard) { e.preventDefault(); return; }
         runtime.dragCardUid = card.uid;
         btn.classList.add('dragging');
         e.dataTransfer.effectAllowed = 'move';
@@ -784,16 +790,14 @@
     });
   }
 
-  function askHumanToGiveFavorCard(requesterName) {
+  function openCardSelectModal(title, desc, cards) {
     return new Promise((resolve) => {
-      const human = runtime.state.players[0];
-      $('give-card-title').textContent = 'PULL REQUEST diminta!';
-      $('give-card-desc').textContent =
-        `${requesterName} meminta 1 kartu darimu. Pilih kartu yang akan kamu berikan (sesuai aturan: target memilih kartu yang diberikan).`;
+      $('give-card-title').textContent = title;
+      $('give-card-desc').textContent = desc;
       const list = $('give-card-list');
       list.innerHTML = '';
-      human.hand.forEach((card) => {
-        const meta = CARD_TYPES[card.type];
+      cards.forEach((card) => {
+        const meta = CARD_TYPES[card.type] || { name: card.type, desc: '' };
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className =
@@ -812,6 +816,31 @@
       });
       $('modal-give-card').classList.remove('hidden');
     });
+  }
+
+  function askHumanToGiveFavorCard(requesterName) {
+    const human = runtime.state.players[0];
+    return openCardSelectModal(
+      'PULL REQUEST diminta!',
+      `${requesterName} meminta 1 kartu darimu. Pilih kartu yang akan kamu berikan (sesuai aturan: target memilih kartu yang diberikan).`,
+      human.hand
+    );
+  }
+
+  function showSudoPicker(targetPlayer) {
+    return openCardSelectModal(
+      `SUDO // Tangan ${targetPlayer.name}`,
+      'Hak akses root aktif! Pilih 1 kartu secara terbuka untuk diambil paksa ke tanganmu.',
+      targetPlayer.hand
+    );
+  }
+
+  function showGarbagePicker(actionDiscardCards) {
+    return openCardSelectModal(
+      'GARBAGE COLLECTOR // Discard Pile',
+      'Pilih 1 kartu Action dari tumpukan buangan untuk dikembalikan ke tanganmu.',
+      actionDiscardCards
+    );
   }
 
   function resolveActiveNope(useIt) {
@@ -870,6 +899,10 @@
     FAVOR: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M18 36 H72 M60 24 L74 36 L60 48" fill="none" stroke="#3fe0c0" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M82 64 H28 M40 52 L26 64 L40 76" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     NOPE: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M50 8 L86 24 V52 C86 72 68 86 50 94 C32 86 14 72 14 52 V24 Z" fill="#4c1d95" stroke="#b07bff" stroke-width="6"/><path d="M34 36 L66 68 M66 36 L34 68" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>`,
     COMBO: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M50 8 L61 36 L92 38 L68 58 L76 88 L50 72 L24 88 L32 58 L8 38 L39 36 Z" fill="#ffd84a" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>`,
+    SUDO: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M20 72 L14 34 L38 50 L50 24 L62 50 L86 34 L80 72 Z" fill="#fbbf24" stroke="#ef4444" stroke-width="5" stroke-linejoin="round"/></svg>`,
+    FORK_BOMB: `<svg viewBox="0 0 100 100" class="fx-icon"><circle cx="46" cy="58" r="24" fill="#f97316" stroke="#fff" stroke-width="5"/><path d="M62 38 L78 22 M72 16 L84 28" stroke="#fde047" stroke-width="6" stroke-linecap="round"/></svg>`,
+    ROLLBACK: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M30 44 A24 24 0 1 1 34 68" fill="none" stroke="#22d3ee" stroke-width="9" stroke-linecap="round"/><path d="M20 30 L28 48 L46 40" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    GARBAGE: `<svg viewBox="0 0 100 100" class="fx-icon"><rect x="30" y="34" width="40" height="48" rx="6" fill="#a855f7" stroke="#fff" stroke-width="5"/><path d="M24 34 H76 M42 24 H58" stroke="#e9d5ff" stroke-width="6" stroke-linecap="round"/></svg>`,
   };
 
   const FX_META = {
@@ -882,6 +915,10 @@
     FAVOR:        { color: '#3fe0c0', wait: 800 },
     NOPE:         { color: '#b07bff', shake: true, wait: 750 },
     COMBO:        { color: '#ffd84a', streaks: true, wait: 950 },
+    SUDO:         { color: '#ef4444', shake: true, wait: 850 },
+    FORK_BOMB:    { color: '#f97316', shake: true, wait: 800 },
+    ROLLBACK:     { color: '#22d3ee', streaks: true, wait: 750 },
+    GARBAGE:      { color: '#a855f7', wait: 750 },
   };
 
   const fxMeta = (type) => FX_META[type] || FX_META.COMBO;
@@ -1018,7 +1055,7 @@
       }
     }
 
-    if (hitHumanScreen || (!isTargetingOpponent && (type === 'SKIP' || type === 'DEFUSE' || type === 'NOPE' || type === 'SHUFFLE' || type === 'PEEK'))) {
+    if (hitHumanScreen || (!isTargetingOpponent && (type === 'SKIP' || type === 'DEFUSE' || type === 'NOPE' || type === 'ROLLBACK' || type === 'SHUFFLE' || type === 'GARBAGE' || type === 'PEEK'))) {
       const el = document.createElement('div');
       el.className = 'kc-fx';
       el.style.setProperty('--c', meta.color);
@@ -1049,9 +1086,9 @@
       }
     }
 
-    if (type === 'SHUFFLE') deckShuffleFx();
+    if (type === 'SHUFFLE' || type === 'GARBAGE') deckShuffleFx();
     if (type === 'PEEK') deckScanFx();
-    if (type === 'FAVOR' && ctx.actorId != null && ctx.targetId != null) flyBackBetween(ctx.actorId, ctx.targetId, meta.color);
+    if ((type === 'FAVOR' || type === 'SUDO') && ctx.actorId != null && ctx.targetId != null) flyBackBetween(ctx.actorId, ctx.targetId, meta.color);
     if (type === 'COMBO' && ctx.actorId != null && ctx.targetId != null) flyBackBetween(ctx.actorId, ctx.targetId, meta.color);
     return G.delay(meta.wait || 650);
   }
@@ -1163,6 +1200,8 @@
   G.animateCardPlay = animateCardPlay;
   G.cardFx = cardFx;
   G.showStealPicker = showStealPicker;
+  G.showSudoPicker = showSudoPicker;
+  G.showGarbagePicker = showGarbagePicker;
   G.notify = notify;
   G.triggerPlayerFx = triggerPlayerFx;
   G.clearPlayerFx = clearPlayerFx;
