@@ -49,6 +49,15 @@ window.Game = window.Game || {};
     SPAM: { name: 'SPAM', desc: 'Kombo 2 kartu sama: curi 1 kartu acak dari lawan (buta).', category: 'combo' },
   };
 
+  // Aturan kombo:
+  //   false = hanya BUG / COOKIE / PHISHING / SPAM yang bisa dipasangkan (default)
+  //   true  = pasangan kartu apa pun yang judulnya sama (kecuali Kernel Panic)
+  // Dipakai oleh pemain DAN bot supaya aturannya selalu sama.
+  G.COMBO_ANY_PAIR = false;
+  G.isComboType = (type) =>
+    type !== 'KERNEL_PANIC' &&
+    (G.COMBO_ANY_PAIR || (G.CARD_TYPES[type] && G.CARD_TYPES[type].category === 'combo'));
+
   // =============================
   // KUSTOMISASI AI (EDIT DI SINI)
   // - name: nama yang tampil di meja

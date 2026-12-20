@@ -313,6 +313,16 @@
     </div>
   </div>
 
+  <!-- MODAL: CURI KARTU (kombo) -->
+  <div id="modal-steal" class="hidden fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-3xl bg-slate-900/95 border border-amber-400/40 rounded-2xl p-5 sm:p-6 shadow-2xl animate-slide-up text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-[11px] font-mono font-extrabold mb-2">KOMBO // CURI KARTU</div>
+      <h3 id="steal-title" class="text-lg sm:text-xl font-black text-white"></h3>
+      <p id="steal-desc" class="text-xs text-slate-400 mt-1 mb-4"></p>
+      <div id="steal-cards" class="steal-cards"></div>
+    </div>
+  </div>
+
   <!-- MODAL: NOPE -->
   <div id="modal-nope" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-slate-900 border-2 border-violet-500 rounded-2xl p-6 shadow-2xl text-center animate-slide-up">
@@ -348,7 +358,7 @@
         <li><strong class="text-indigo-400">SHUFFLE:</strong> Kocok ulang dek.</li>
         <li><strong class="text-teal-400">FAVOR:</strong> Pilih/seret ke lawan. Lawan memilih sendiri 1 kartu untuk diberikan kepadamu.</li>
         <li><strong class="text-violet-300">NOPE:</strong> Batalkan kartu aksi (bisa di-Nope balik).</li>
-        <li><strong class="text-slate-200">Kombo 2 kembar:</strong> Seret kartu kombo ke AI target; jika ada pasangannya, 1 kartu acak dicuri dari target.</li>
+        <li><strong class="text-slate-200">Kombo 2 kembar (Bug / Cookie / Phishing / Spam):</strong> Seret salah satunya ke AI target, atau pilih 2 kartu kembar lalu pilih target. Tangan target muncul tertutup dan kamu memilih 1 kartunya.</li>
       </ul>
       <a href="Panduan%20Kernel%20Chaos.pdf" download class="mt-5 block w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/30 text-rose-200 text-center text-sm font-semibold transition">Unduh panduan lengkap (PDF)</a>
       <div class="mt-5">

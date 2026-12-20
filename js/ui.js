@@ -83,8 +83,10 @@
     const start = from.getBoundingClientRect();
     const end = to.getBoundingClientRect();
     const card = document.createElement('img');
-    card.src = assetUrl(ASSETS.cards[typeId]);
-    card.alt = CARD_TYPES[typeId]?.name || 'Kartu';
+    // Kartu hanya ditampilkan terbuka kalau kamu terlibat; transfer antar-AI tetap tertutup.
+    const reveal = fromPlayerId === 0 || toPlayerId === 0;
+    card.src = assetUrl(reveal ? ASSETS.cards[typeId] : ASSETS.cardBack);
+    card.alt = reveal ? (CARD_TYPES[typeId]?.name || 'Kartu') : 'Kartu tertutup';
     card.draggable = false;
     Object.assign(card.style, {
       position: 'fixed', zIndex: '120', left: `${start.left + start.width / 2 - 24}px`,
@@ -192,6 +194,7 @@
       'modal-defuse',
       'modal-target',
       'modal-give-card',
+      'modal-steal',
       'modal-nope',
       'modal-rules',
       'modal-gameover',
@@ -731,6 +734,269 @@
       }, 100);
     });
   }
+
+  // =====================================================
+  // ANIMASI EFEK KARTU + PEMILIH KARTU CURIAN
+  // =====================================================
+  const FX_META = {
+    KERNEL_PANIC: { color: '#ff4d5e', label: 'KERNEL PANIC!', shake: true, wait: 500 },
+    DEFUSE:       { color: '#47e39a', label: 'PATCHED!', wait: 700 },
+    SKIP:         { color: '#3fe3ff', label: 'CONTINUE!', streaks: true, wait: 600 },
+    ATTACK:       { color: '#ff9d2e', label: 'DDOS!', shake: true, wait: 800 },
+    PEEK:         { color: '#a98bff', label: 'GIT LOG', wait: 750 },
+    SHUFFLE:      { color: '#8c9bff', label: 'REHASH!', wait: 950 },
+    FAVOR:        { color: '#3fe0c0', label: 'PULL REQUEST!', wait: 800 },
+    NOPE:         { color: '#b07bff', label: 'FIREWALL!', shake: true, wait: 750 },
+    COMBO:        { color: '#ffd84a', label: 'KOMBO!', streaks: true, wait: 1000 },
+  };
+
+  const fxMeta = (type) => FX_META[type] || FX_META.COMBO;
+
+  function seatEl(playerId) {
+    return playerId === 0
+      ? $('player-avatar')
+      : document.querySelector(`.bot-seat[data-bot-id="${playerId}"] .bot-avatar`);
+  }
+
+  function centerOf(el) {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  function makeFlyCard(src, w, h, cx, cy) {
+    const img = document.createElement('img');
+    img.src = src;
+    img.draggable = false;
+    Object.assign(img.style, {
+      position: 'fixed', zIndex: '130', left: `${cx - w / 2}px`, top: `${cy - h / 2}px`,
+      width: `${w}px`, height: `${h}px`, objectFit: 'contain', pointerEvents: 'none',
+      borderRadius: '8px', willChange: 'transform',
+    });
+    document.body.appendChild(img);
+    return img;
+  }
+
+  function throwIfAborted(token) {
+    if (token !== runtime.gameToken) throw new G.Aborted();
+  }
+
+  // Kartu terbang dari pemain -> tengah layar (zoom) -> tumpukan buang.
+  async function animateCardPlay(types, actorId) {
+    const token = runtime.gameToken;
+    const fromEl = seatEl(actorId);
+    const pile = $('discard-pile');
+    if (!fromEl || !pile || !document.body.animate) return;
+
+    const a = centerOf(fromEl);
+    const p = centerOf(pile);
+    const pileW = pile.getBoundingClientRect().width || 120;
+    const stage = { x: window.innerWidth / 2, y: window.innerHeight * 0.44 };
+    const w = Math.min(180, window.innerWidth * 0.36);
+    const h = w * 1.4;
+    const n = types.length;
+
+    const anims = types.map((type, i) => {
+      const off = (i - (n - 1) / 2) * (w * 0.62);
+      const rot = (i - (n - 1) / 2) * 9;
+      const el = makeFlyCard(assetUrl(ASSETS.cards[type]), w, h, stage.x, stage.y);
+      el.style.boxShadow = `0 0 42px ${fxMeta(type).color}`;
+      const anim = el.animate([
+        { transform: `translate(${a.x - stage.x}px, ${a.y - stage.y}px) scale(${56 / w}) rotate(-14deg)`, opacity: 0.2 },
+        { transform: `translate(${off}px, 0) scale(1) rotate(${rot}deg)`, opacity: 1, offset: 0.38, easing: 'cubic-bezier(.2,.9,.2,1)' },
+        { transform: `translate(${off}px, -6px) scale(1.04) rotate(${rot}deg)`, opacity: 1, offset: 0.74 },
+        { transform: `translate(${p.x - stage.x}px, ${p.y - stage.y}px) scale(${pileW / w}) rotate(2deg)`, opacity: 1 },
+      ], { duration: 1050, delay: i * 110, easing: 'ease-in', fill: 'both' });
+      return anim.finished.catch(() => {}).then(() => el.remove());
+    });
+    await Promise.all(anims);
+    throwIfAborted(token);
+  }
+
+  function deckShuffleFx() {
+    const deck = $('deck-draw-btn');
+    if (!deck || !deck.animate) return;
+    deck.classList.remove('deck-shuffle');
+    void deck.offsetWidth;
+    deck.classList.add('deck-shuffle');
+    setTimeout(() => deck.classList.remove('deck-shuffle'), 950);
+    const c = centerOf(deck);
+    for (let i = 0; i < 6; i++) {
+      const img = makeFlyCard(assetUrl(ASSETS.cardBack), 56, 78, c.x, c.y);
+      const side = i % 2 ? 1 : -1;
+      const dist = 70 + (i >> 1) * 28;
+      img.animate([
+        { transform: 'translate(0,0) rotate(0deg)', opacity: 0 },
+        { transform: `translate(${side * dist}px, ${-10 - i * 4}px) rotate(${side * (14 + i * 3)}deg)`, opacity: 1, offset: 0.35 },
+        { transform: `translate(${-side * dist * 0.4}px, ${i * 3}px) rotate(${-side * 8}deg)`, opacity: 1, offset: 0.7 },
+        { transform: 'translate(0,0) rotate(0deg)', opacity: 0 },
+      ], { duration: 900, delay: i * 50, easing: 'ease-in-out', fill: 'both' }).finished.catch(() => {}).then(() => img.remove());
+    }
+  }
+
+  function deckScanFx() {
+    const deck = $('deck-draw-btn');
+    if (!deck) return;
+    deck.classList.add('deck-scan');
+    setTimeout(() => deck.classList.remove('deck-scan'), 2000);
+  }
+
+  // Kartu tertutup melesat dari satu pemain ke pemain lain (Pull Request).
+  function flyBackBetween(fromId, toId, color) {
+    const from = seatEl(fromId);
+    const to = seatEl(toId);
+    if (!from || !to || !document.body.animate) return;
+    const a = centerOf(from);
+    const b = centerOf(to);
+    const img = makeFlyCard(assetUrl(ASSETS.cardBack), 52, 73, a.x, a.y);
+    img.style.boxShadow = `0 0 26px ${color}`;
+    img.animate([
+      { transform: 'translate(0,0) scale(.6) rotate(-10deg)', opacity: 0 },
+      { transform: `translate(${(b.x - a.x) * 0.5}px, ${(b.y - a.y) * 0.5 - 50}px) scale(1.2) rotate(8deg)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${b.x - a.x}px, ${b.y - a.y}px) scale(.5) rotate(0deg)`, opacity: 0.2 },
+    ], { duration: 700, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }).finished.catch(() => {}).then(() => img.remove());
+  }
+
+  // Efek layar untuk tiap jenis kartu. Mengembalikan promise yang selesai saat efek "cukup terlihat".
+  function cardFx(type, ctx = {}) {
+    const meta = fxMeta(type);
+    const el = document.createElement('div');
+    el.className = 'kc-fx';
+    el.style.setProperty('--c', meta.color);
+    el.innerHTML = '<span class="ring"></span><span class="ring r2"></span><span class="ring r3"></span>';
+    if (meta.streaks) {
+      for (let i = 0; i < 8; i++) {
+        const s = document.createElement('span');
+        s.className = 'streak';
+        s.style.top = `${8 + Math.random() * 84}%`;
+        s.style.animationDelay = `${i * 45}ms`;
+        el.appendChild(s);
+      }
+    }
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = meta.label;
+    el.appendChild(label);
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1400);
+
+    const game = $('game-screen');
+    if (meta.shake && game) {
+      game.classList.remove('kc-shake');
+      void game.offsetWidth;
+      game.classList.add('kc-shake');
+      setTimeout(() => game.classList.remove('kc-shake'), 700);
+    }
+    if (type === 'SHUFFLE') deckShuffleFx();
+    if (type === 'PEEK') deckScanFx();
+    if (type === 'FAVOR' && ctx.actorId != null && ctx.targetId != null) flyBackBetween(ctx.actorId, ctx.targetId, meta.color);
+    if (type === 'COMBO' && ctx.actorId != null && ctx.targetId != null) flyBackBetween(ctx.actorId, ctx.targetId, meta.color);
+    return G.delay(meta.wait || 650);
+  }
+
+  // Kartu terbang dari posisi layar (rect) ke avatar pemain, lalu selesai.
+  function flyFromRect(rect, src, toEl, ms = 650) {
+    if (!toEl || !document.body.animate) return Promise.resolve();
+    const c = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    const t = centerOf(toEl);
+    const img = makeFlyCard(src, rect.width, rect.height, c.x, c.y);
+    img.style.boxShadow = '0 0 30px #ffd84a';
+    return img.animate([
+      { transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1 },
+      { transform: `translate(${(t.x - c.x) * 0.5}px, ${(t.y - c.y) * 0.5 - 40}px) scale(.8) rotate(6deg)`, opacity: 1, offset: 0.55 },
+      { transform: `translate(${t.x - c.x}px, ${t.y - c.y}px) scale(.25) rotate(0deg)`, opacity: 0.3 },
+    ], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }).finished.catch(() => {}).then(() => img.remove());
+  }
+
+  // Tampilkan tangan target dalam keadaan tertutup.
+  //   mode 'pick'   : kamu mengklik 1 kartu tertutup untuk dicuri.
+  //   mode 'victim' : AI mencuri dari tanganmu; sorotan berputar lalu berhenti di chosenUid.
+  // cards = [{uid, type}] (sudah diacak). Mengembalikan uid kartu yang dicuri.
+  function showStealPicker({ thiefId, targetId, cards, mode, chosenUid }) {
+    const token = runtime.gameToken;
+    return new Promise((resolve, reject) => {
+      const players = runtime.state.players;
+      const thief = players.find((p) => p.id === thiefId);
+      const target = players.find((p) => p.id === targetId);
+      const modal = $('modal-steal');
+      const list = $('steal-cards');
+      const isPick = mode === 'pick';
+
+      $('steal-title').textContent = isPick
+        ? `Pilih 1 kartu dari ${target.name}`
+        : `${thief.name} mencuri dari tanganmu!`;
+      $('steal-desc').textContent = isPick
+        ? 'Kartunya tertutup. Klik salah satu untuk mengambilnya.'
+        : 'Kartumu diacak lalu dipilih secara acak...';
+
+      list.innerHTML = '';
+      list.classList.remove('locked');
+      const nodes = cards.map((c, i) => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'steal-card';
+        el.style.setProperty('--i', String(i));
+        el.dataset.uid = String(c.uid);
+        el.innerHTML = '<span class="steal-inner"><img class="steal-back" alt="" draggable="false"><img class="steal-face" alt="" draggable="false"></span>';
+        el.querySelector('.steal-back').src = assetUrl(ASSETS.cardBack);
+        el.querySelector('.steal-face').src = assetUrl(ASSETS.cards[c.type]);
+        list.appendChild(el);
+        return el;
+      });
+      modal.classList.remove('hidden');
+
+      const finish = async (idx) => {
+        try {
+          list.classList.add('locked');
+          nodes.forEach((n, i) => {
+            n.classList.remove('scan');
+            if (i !== idx) n.classList.add('dim');
+          });
+          const node = nodes[idx];
+          node.classList.add('picked');
+          await G.delay(150);
+          node.classList.add('flipped');
+          await G.delay(1100);
+          const rect = node.getBoundingClientRect();
+          node.style.visibility = 'hidden';
+          const face = assetUrl(ASSETS.cards[cards[idx].type]);
+          modal.classList.add('hidden');
+          await flyFromRect(rect, face, seatEl(thiefId));
+          throwIfAborted(token);
+          resolve(cards[idx].uid);
+        } catch (e) {
+          reject(e);
+        }
+      };
+
+      if (isPick) {
+        nodes.forEach((n, i) => { n.onclick = () => { if (!list.classList.contains('locked')) finish(i); }; });
+        return;
+      }
+
+      // mode victim: sorotan berputar, melambat, berhenti di kartu terpilih
+      const chosenIdx = Math.max(0, cards.findIndex((c) => c.uid === chosenUid));
+      const loops = nodes.length > 8 ? 1 : 2;
+      const steps = chosenIdx + nodes.length * loops;
+      (async () => {
+        try {
+          await G.delay(350 + nodes.length * 45);
+          for (let k = 0; k <= steps; k++) {
+            nodes.forEach((n) => n.classList.remove('scan'));
+            nodes[k % nodes.length].classList.add('scan');
+            const prog = steps === 0 ? 1 : k / steps;
+            await G.delay(45 + prog * prog * prog * 260);
+          }
+          await finish(chosenIdx);
+        } catch (e) {
+          reject(e);
+        }
+      })();
+    });
+  }
+
+  G.animateCardPlay = animateCardPlay;
+  G.cardFx = cardFx;
+  G.showStealPicker = showStealPicker;
 
   G.notify = notify;
   G.triggerPlayerFx = triggerPlayerFx;

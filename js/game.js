@@ -113,16 +113,63 @@
     return p.hand.splice(idx, 1)[0];
   }
 
-  async function stealRandomCard(actorId, targetId) {
-    const target = getPlayerById(targetId);
+  // Satu-satunya jalur kombo (pemain & bot). Kartu pasangan WAJIB benar-benar ada di tangan
+  // dan dibuang dulu; kalau tidak, tidak ada pencurian sama sekali.
+  async function playComboPair(actorId, targetId, cardType) {
+    const state = runtime.state;
     const actor = getPlayerById(actorId);
-    if (!target || !target.alive || target.hand.length === 0) return;
+    const target = getPlayerById(targetId);
+    if (!actor || !target || !actor.alive || !target.alive || target.id === actor.id) return false;
+    if (target.hand.length === 0 || !G.isComboType(cardType)) return false;
 
-    const [stolen] = target.hand.splice(Math.floor(Math.random() * target.hand.length), 1);
-    if (G.animateCardTransfer) await G.animateCardTransfer(stolen.type, targetId, actorId);
+    const pair = actor.hand.filter((c) => c.type === cardType).slice(0, 2);
+    if (pair.length < 2) return false;
+
+    state.busy = true;
+    state.selectedCardUids = [];
+    actor.hand = actor.hand.filter((c) => c.uid !== pair[0].uid && c.uid !== pair[1].uid);
+    renderAll();
+
+    // 1) kartu pasangan terlihat dibuang ke meja
+    await G.animateCardPlay([pair[0].type, pair[1].type], actorId);
+    state.discard.push(pair[0], pair[1]);
+    triggerPlayerFx(actorId, 'favor', 1500);
+    triggerPlayerFx(targetId, 'favor', 1500);
+    renderAll();
+
+    // 2) lawan boleh Firewall
+    const cancelled = await resolveNopeChain(actorId, `pasangan ${CARD_TYPES[cardType].name}`, 'COMBO');
+    if (cancelled || !target.alive || target.hand.length === 0) {
+      state.busy = false;
+      renderAll();
+      return true;
+    }
+
+    // 3) pilih kartu yang dicuri
+    await G.cardFx('COMBO', { actorId, targetId });
+    const faces = shuffleArray(target.hand.map((c) => ({ uid: c.uid, type: c.type })));
+    let pickedUid;
+    if (!actor.isBot) {
+      pickedUid = await G.showStealPicker({ thiefId: actorId, targetId, cards: faces, mode: 'pick' });
+    } else if (!target.isBot) {
+      const chosen = faces[Math.floor(Math.random() * faces.length)];
+      pickedUid = await G.showStealPicker({ thiefId: actorId, targetId, cards: faces, mode: 'victim', chosenUid: chosen.uid });
+    } else {
+      const chosen = faces[Math.floor(Math.random() * faces.length)];
+      await G.animateCardTransfer(chosen.type, targetId, actorId);
+      pickedUid = chosen.uid;
+    }
+
+    // 4) pindahkan kartu
+    let idx = target.hand.findIndex((c) => c.uid === pickedUid);
+    if (idx === -1) idx = Math.floor(Math.random() * target.hand.length);
+    const [stolen] = target.hand.splice(idx, 1);
     actor.hand.push(stolen);
-    triggerPlayerFx(actorId, 'favor', 1400);
-    triggerPlayerFx(targetId, 'favor', 1400);
+    triggerPlayerFx(actorId, 'favor', 1200);
+    triggerPlayerFx(targetId, 'favor', 1200);
+    state.busy = false;
+    renderAll();
+    return true;
   }
 
   function giveCardTo(targetGiverId, receiverId, cardUid) {
@@ -158,7 +205,7 @@
     return low[Math.floor(Math.random() * low.length)] || best;
   }
 
-  async function playActionCard(playerIdx, card) {
+  async function playActionCard(playerIdx, card, forcedTargetId = null) {
     const state = runtime.state;
     const player = state.players[playerIdx];
     const meta = CARD_TYPES[card.type];
@@ -173,7 +220,10 @@
         renderAll();
         return;
       }
-      if (!player.isBot) {
+      if (forcedTargetId !== null && others.some((p) => p.id === forcedTargetId)) {
+        // target sudah dipilih lewat drag & drop ke AI
+        targetId = forcedTargetId;
+      } else if (!player.isBot) {
         renderAll();
         targetId = await chooseTargetModal(
           'PULL REQUEST / FAVOR',
@@ -195,6 +245,8 @@
     }
 
     removeCardFromHand(playerIdx, card.uid);
+    renderAll();
+    await G.animateCardPlay([card.type], player.id);
     state.discard.push(card);
     renderAll();
 
@@ -208,6 +260,8 @@
       }
       return;
     }
+
+    await G.cardFx(card.type, { actorId: player.id, targetId });
 
     if (card.type === 'SKIP') {
       await endSingleTurn();
@@ -249,16 +303,16 @@
       if (target && target.alive && target.hand.length > 0) {
         triggerPlayerFx(player.id, 'favor', 1400);
         triggerPlayerFx(target.id, 'favor', 1400);
+        // Pull Request: yang DIMINTA yang memilih kartu. Kalau targetnya kamu, kamu yang memilih.
+        let chosen;
         if (target.isBot) {
-          const chosen = chooseBotFavorCardToGive(target);
-          if (G.animateCardTransfer) await G.animateCardTransfer(chosen.type, target.id, player.id);
-          giveCardTo(target.id, player.id, chosen.uid);
+          chosen = chooseBotFavorCardToGive(target);
         } else {
           const chosenUid = await askHumanToGiveFavorCard(player.name);
-          const chosen = target.hand.find((c) => c.uid === chosenUid);
-          if (chosen && G.animateCardTransfer) await G.animateCardTransfer(chosen.type, target.id, player.id);
-          giveCardTo(target.id, player.id, chosenUid);
+          chosen = target.hand.find((c) => c.uid === chosenUid) || chooseBotFavorCardToGive(target);
         }
+        if (G.animateCardTransfer) await G.animateCardTransfer(chosen.type, target.id, player.id);
+        giveCardTo(target.id, player.id, chosen.uid);
       }
     }
 
@@ -284,13 +338,15 @@
         const useIt = await askHumanNope(`${getPlayerById(lastActorId).name} memainkan ${actionLabel}.`);
         if (useIt) {
           removeCardFromHand(0, humanNope.uid);
+          renderAll();
+          await G.animateCardPlay(['NOPE'], 0);
           state.discard.push(humanNope);
           isCancelled = !isCancelled;
           lastActorId = 0;
           someoneNoped = true;
           triggerPlayerFx(0, 'nope', 1200);
           renderAll();
-          await delay(500);
+          await G.cardFx('NOPE', { actorId: 0 });
           continue;
         }
       }
@@ -304,13 +360,15 @@
           await delay(650);
           const nopeCard = bot.hand.find((c) => c.type === 'NOPE');
           removeCardFromHand(bot.id, nopeCard.uid);
+          renderAll();
+          await G.animateCardPlay(['NOPE'], bot.id);
           state.discard.push(nopeCard);
           isCancelled = !isCancelled;
           lastActorId = bot.id;
           someoneNoped = true;
           triggerPlayerFx(bot.id, 'nope', 1200);
           renderAll();
-          await delay(600);
+          await G.cardFx('NOPE', { actorId: bot.id });
           break;
         }
       }
@@ -344,6 +402,7 @@
 
     // Kena KERNEL PANIC -> animasi merah pada ikon pemain
     triggerPlayerFx(player.id, 'panic', 1900);
+    G.cardFx('KERNEL_PANIC', { actorId: player.id }).catch(() => {});
     await delay(450);
 
     const defuseCard = player.hand.find((c) => c.type === 'DEFUSE');
@@ -377,9 +436,12 @@
     }
 
     removeCardFromHand(playerIdx, defuseCard.uid);
+    renderAll();
+    await G.animateCardPlay(['DEFUSE'], player.id);
     state.discard.push(defuseCard);
     triggerPlayerFx(player.id, 'defuse', 1500);
     renderAll();
+    G.cardFx('DEFUSE', { actorId: player.id }).catch(() => {});
 
     let insertIdx;
     if (!player.isBot) {
@@ -470,7 +532,7 @@
   function findComboPair(hand) {
     const map = {};
     for (const c of hand) {
-      if (c.type === 'KERNEL_PANIC') continue;
+      if (!G.isComboType(c.type)) continue;
       (map[c.type] = map[c.type] || []).push(c);
       if (map[c.type].length === 2) return map[c.type];
     }
@@ -509,13 +571,7 @@
     const pair = findComboPair(bot.hand);
     if (pair && targets.length > 0 && Math.random() < 0.45) {
       const target = targets[Math.floor(Math.random() * targets.length)];
-      bot.hand = bot.hand.filter((c) => c.uid !== pair[0].uid && c.uid !== pair[1].uid);
-      state.discard.push(pair[0], pair[1]);
-      triggerPlayerFx(bot.id, 'favor', 1500);
-      triggerPlayerFx(target.id, 'favor', 1500);
-      renderAll();
-      const cancelled = await resolveNopeChain(bot.id, `pasangan ${CARD_TYPES[pair[0].type].name}`, 'COMBO');
-      if (!cancelled) await stealRandomCard(bot.id, target.id);
+      await playComboPair(bot.id, target.id, pair[0].type);
       state.busy = false;
       renderAll();
       await delay(800);
@@ -578,23 +634,11 @@
           state.busy = true;
           renderAll();
           const targetId = await chooseTargetModal(
-            'Kombo 2 Kartu (Curi Buta)',
-            `Pilih target. Kamu akan mencuri 1 kartu secara acak dari tangan target (tanpa melihat kartunya). Pasangan: ${CARD_TYPES[c1.type].name}.`
+            'Kombo 2 Kartu (Curi Kartu)',
+            `Pilih target. Setelah itu tangan target muncul tertutup dan kamu memilih 1 kartunya. Pasangan: ${CARD_TYPES[c1.type].name}.`
           );
-          if (targetId === null) {
-            state.busy = false;
-            state.selectedCardUids = [];
-            renderAll();
-            return;
-          }
           state.selectedCardUids = [];
-          player.hand = player.hand.filter((c) => c.uid !== c1.uid && c.uid !== c2.uid);
-          state.discard.push(c1, c2);
-          triggerPlayerFx(player.id, 'favor', 1500);
-          triggerPlayerFx(targetId, 'favor', 1500);
-          renderAll();
-          const cancelled = await resolveNopeChain(0, `pasangan ${CARD_TYPES[c1.type].name}`, 'COMBO');
-          if (!cancelled) await stealRandomCard(0, targetId);
+          if (targetId !== null) await playComboPair(0, targetId, c1.type);
           state.busy = false;
           renderAll();
         });
@@ -633,26 +677,6 @@
     const state = runtime.state;
     if (!state || runtime.dragCardUid == null) return null;
     return state.players[0].hand.find((c) => c.uid === runtime.dragCardUid) || null;
-  }
-
-  async function playPairOnTarget(targetId, cardType) {
-    const state = runtime.state;
-    const player = state.players[0];
-    const pair = player.hand.filter((c) => c.type === cardType).slice(0, 2);
-    if (pair.length !== 2) return;
-    state.busy = true;
-    state.selectedCardUids = [];
-    player.hand = player.hand.filter((c) => c.uid !== pair[0].uid && c.uid !== pair[1].uid);
-    state.discard.push(pair[0], pair[1]);
-    triggerPlayerFx(player.id, 'favor', 1500);
-    triggerPlayerFx(targetId, 'favor', 1500);
-    renderAll();
-
-    const cancelled = await resolveNopeChain(0, `pasangan ${CARD_TYPES[pair[0].type].name}`, 'COMBO');
-    if (!cancelled) await stealRandomCard(0, targetId);
-
-    state.busy = false;
-    renderAll();
   }
 
   function setupDragAndDrop() {
@@ -721,71 +745,21 @@
 
     if (card.type === 'FAVOR') {
       state.selectedCardUids = [];
-      run(() => playActionCardWithTarget(0, card, botId));
+      run(() => playActionCard(0, card, botId));
       return;
     }
 
-    // The current rulebook lets any two cards with the same title form a combo.
-    // Dragging a matching card onto a bot chooses the combo; clicking it still plays its normal action.
-    if (card.type !== 'KERNEL_PANIC') {
+    // Kombo lewat drag: seret salah satu kartu kembar (yang memenuhi aturan kombo) ke AI target.
+    if (G.isComboType(card.type)) {
       const pair = state.players[0].hand.filter((c) => c.type === card.type);
-      if (pair.length >= 2) {
+      if (pair.length >= 2 && target.hand.length > 0) {
         state.selectedCardUids = [];
-        run(() => playPairOnTarget(botId, card.type));
+        run(() => playComboPair(0, botId, card.type));
         return;
       }
     }
-    if (meta.category === 'combo') {
-      handleCardDropOnZone(cardUid);
-      return;
-    }
 
     handleCardDropOnZone(cardUid);
-  }
-
-  async function playActionCardWithTarget(playerIdx, card, forcedTargetId) {
-    const state = runtime.state;
-    const player = state.players[playerIdx];
-    const meta = CARD_TYPES[card.type];
-    let targetId = forcedTargetId;
-    state.busy = true;
-
-    if (card.type === 'FAVOR') {
-      const target = getPlayerById(targetId);
-      if (!target || !target.alive || target.hand.length === 0) {
-        state.busy = false; renderAll(); return;
-      }
-      triggerPlayerFx(player.id, 'favor', 1600);
-      triggerPlayerFx(targetId, 'favor', 1600);
-    }
-
-    removeCardFromHand(playerIdx, card.uid);
-    state.discard.push(card);
-    renderAll();
-
-    const cancelled = await resolveNopeChain(player.id, meta.name, card.type);
-    if (cancelled) { state.busy = false; renderAll(); return; }
-
-    if (card.type === 'FAVOR') {
-      const target = getPlayerById(targetId);
-      if (target && target.alive && target.hand.length > 0) {
-        triggerPlayerFx(player.id, 'favor', 1400);
-        triggerPlayerFx(target.id, 'favor', 1400);
-        if (target.isBot) {
-          const chosen = chooseBotFavorCardToGive(target);
-          if (G.animateCardTransfer) await G.animateCardTransfer(chosen.type, target.id, player.id);
-          giveCardTo(target.id, player.id, chosen.uid);
-        } else {
-          const chosenUid = await askHumanToGiveFavorCard(player.name);
-          const chosen = target.hand.find((c) => c.uid === chosenUid);
-          if (chosen && G.animateCardTransfer) await G.animateCardTransfer(chosen.type, target.id, player.id);
-          giveCardTo(target.id, player.id, chosenUid);
-        }
-      }
-    }
-
-    state.busy = false;
-    renderAll();
   }
 
   // Expose for UI
