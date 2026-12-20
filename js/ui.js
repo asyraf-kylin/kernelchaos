@@ -2,9 +2,7 @@
   const G = window.Game;
   const { $, ASSETS, CARD_TYPES, assetUrl, runtime } = G;
   let botsRenderKey = '';
-
-  const DEFAULT_HINT =
-    'Klik kartu aksi untuk main. Pilih 2 kartu kembar (BUG/COOKIE/PHISHING/SPAM) untuk kombo curi buta.';
+  let activeNopeResolver = null;
 
   function notify() {
     // Log/toast dinonaktifkan; status disampaikan lewat animasi ikon & indikator meja.
@@ -38,9 +36,9 @@
     if (fx === 'favor') return { text: 'MINTA / TARGET', color: 'text-amber-600 font-extrabold' };
     if (fx === 'defuse') return { text: 'PATCHED!', color: 'text-emerald-600 font-extrabold' };
     if (fx === 'nope') return { text: 'FIREWALL!', color: 'text-violet-600 font-extrabold' };
-          if (fx === 'attack') return { text: 'KENA DDOS!', color: 'text-orange-400 font-extrabold' };
-      if (isTurn) return { text: 'GILIRAN', color: 'text-cyan-300 font-extrabold' };
-      return { text: 'STANDBY', color: 'text-slate-500' };
+    if (fx === 'attack') return { text: 'KENA DDOS!', color: 'text-orange-400 font-extrabold' };
+    if (isTurn) return { text: 'GILIRAN', color: 'text-cyan-300 font-extrabold' };
+    return { text: 'STANDBY', color: 'text-slate-500' };
   }
 
   function createFallback(label, file) {
@@ -83,7 +81,6 @@
     const start = from.getBoundingClientRect();
     const end = to.getBoundingClientRect();
     const card = document.createElement('img');
-    // Kartu hanya ditampilkan terbuka kalau kamu terlibat; transfer antar-AI tetap tertutup.
     const reveal = fromPlayerId === 0 || toPlayerId === 0;
     card.src = assetUrl(reveal ? ASSETS.cards[typeId] : ASSETS.cardBack);
     card.alt = reveal ? (CARD_TYPES[typeId]?.name || 'Kartu') : 'Kartu tertutup';
@@ -118,7 +115,6 @@
     const start = deck.getBoundingClientRect();
     const end = target.getBoundingClientRect();
     const card = document.createElement('img');
-    // Keep AI hands private while still showing the draw animation.
     card.src = assetUrl(playerId === 0 ? ASSETS.cards[typeId] : ASSETS.cardBack);
     card.alt = playerId === 0 ? (CARD_TYPES[typeId]?.name || 'Kartu') : 'Kartu tertutup';
     card.draggable = false;
@@ -181,6 +177,7 @@
   }
 
   function hideAllModals() {
+    activeNopeResolver = null;
     clearNopeTimer();
     clearKpTimer();
     const banner = $('turn-banner');
@@ -198,7 +195,7 @@
       'modal-nope',
       'modal-rules',
       'modal-gameover',
-    ].forEach((id) => { const el=$(id); if(el) el.classList.add('hidden'); });
+    ].forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
   }
 
   function showTurnBanner() {
@@ -234,8 +231,11 @@
     const state = runtime.state;
     const container = $('bots-container');
     const bots = state.players.filter((p) => p.isBot);
-    const key = JSON.stringify({ current: state.players[state.currentPlayerIdx]?.id, gameOver: state.gameOver,
-      bots: bots.map((bot) => [bot.id, bot.name, bot.alive, bot.hand.length, bot.avatarUrl || '', runtime.playerFx[bot.id] || '']) });
+    const key = JSON.stringify({
+      current: state.players[state.currentPlayerIdx]?.id,
+      gameOver: state.gameOver,
+      bots: bots.map((bot) => [bot.id, bot.name, bot.alive, bot.hand.length, bot.avatarUrl || '', runtime.playerFx[bot.id] || '']),
+    });
     if (key === botsRenderKey) return;
     botsRenderKey = key;
     container.innerHTML = '';
@@ -253,7 +253,6 @@
       ].join(' ');
       seat.dataset.botId = String(bot.id);
 
-      // allow dropping cards onto a bot (for FAVOR / combo target)
       seat.addEventListener('dragover', (e) => {
         if (!runtime.dragCardUid) return;
         e.preventDefault();
@@ -275,7 +274,7 @@
         if (uid != null && window.Game.handleCardDropOnBot) window.Game.handleCardDropOnBot(uid, bot.id);
       });
 
-      const initials = (bot.name || 'BOT').replace('Bot-','').replace(/[^A-Za-z0-9]/g,'').slice(0, 2).toUpperCase() || 'BT';
+      const initials = (bot.name || 'BOT').replace('Bot-', '').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'BT';
       const count = bot.alive ? bot.hand.length : 0;
 
       const stack = document.createElement('div');
@@ -324,10 +323,6 @@
     const pctEl = $('kp-percent');
     if (badge) badge.textContent = kpInDeck;
     if (pctEl) pctEl.textContent = `${pct}%`;
-    const pctM = $('kp-percent-mobile');
-    const countM = $('kp-count-mobile');
-    if (pctM) pctM.textContent = `${pct}%`;
-    if (countM) countM.textContent = kpInDeck;
 
     const bar = $('kp-risk-bar');
     if (bar) bar.style.width = `${Math.min(100, pct)}%`;
@@ -410,9 +405,8 @@
   }
 
   function updateSelectionButtons() {
-    const state = runtime.state;
     const hint = $('hand-hint');
-    hint.textContent = getDefaultHintText();
+    if (hint) hint.textContent = getDefaultHintText();
   }
 
   function layoutHandCards() {
@@ -454,7 +448,7 @@
     const avatarEl = $('player-avatar');
     if (avatarEl) {
       avatarEl.className = `player-avatar ${getAvatarFxClass(player, isMyTurn)}`;
-      const initials = (player.name || 'KM').replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase() || 'KM';
+      const initials = (player.name || 'KM').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'KM';
       const avatarSrc = player.avatarUrl || runtime.playerAvatar || assetUrl('ui/avatar-default.svg');
       setAvatarContent(avatarEl, player.name, avatarSrc, initials);
     }
@@ -561,9 +555,7 @@
         resolve(usedDefuse);
       };
 
-      useBtn.onclick = () => {
-        if (hasDefuse) cleanup(true);
-      };
+      useBtn.onclick = () => { if (hasDefuse) cleanup(true); };
       acceptBtn.onclick = () => cleanup(false);
 
       clearKpTimer();
@@ -702,6 +694,14 @@
     });
   }
 
+  function resolveActiveNope(useIt) {
+    if (typeof activeNopeResolver === 'function') {
+      const fn = activeNopeResolver;
+      activeNopeResolver = null;
+      fn(useIt);
+    }
+  }
+
   function askHumanNope(description) {
     return new Promise((resolve) => {
       const modal = $('modal-nope');
@@ -715,6 +715,7 @@
       countdown.textContent = '3';
 
       const cleanup = (result) => {
+        activeNopeResolver = null;
         clearNopeTimer();
         modal.classList.add('hidden');
         $('btn-use-nope').onclick = null;
@@ -722,6 +723,7 @@
         resolve(result);
       };
 
+      activeNopeResolver = cleanup;
       $('btn-use-nope').onclick = () => cleanup(true);
       $('btn-skip-nope').onclick = () => cleanup(false);
 
@@ -736,18 +738,30 @@
   }
 
   // =====================================================
-  // ANIMASI EFEK KARTU + PEMILIH KARTU CURIAN
+  // ANIMASI ELEMEN KARTU + PEMILIH KARTU CURIAN
   // =====================================================
+  const FX_SVGS = {
+    KERNEL_PANIC: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M50 8 L62 32 L88 26 L70 48 L92 66 L64 66 L60 92 L46 70 L20 82 L32 56 L10 42 L36 36 Z" fill="#ff4d5e" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><circle cx="50" cy="52" r="14" fill="#ffe066"/></svg>`,
+    DEFUSE: `<svg viewBox="0 0 100 100" class="fx-icon"><circle cx="50" cy="50" r="24" fill="none" stroke="#47e39a" stroke-width="10" stroke-dasharray="14 8"/><rect x="26" y="40" width="48" height="20" rx="6" transform="rotate(-35 50 50)" fill="#fff" stroke="#47e39a" stroke-width="4"/><path d="M40 52 L47 59 L61 43" fill="none" stroke="#10b981" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    SKIP: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M18 26 L48 50 L18 74 Z" fill="#3fe3ff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M52 26 L82 50 L52 74 Z" fill="#3fe3ff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>`,
+    ATTACK: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M58 6 L20 56 H48 L38 94 L80 42 H52 Z" fill="#ff9d2e" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>`,
+    PEEK: `<svg viewBox="0 0 100 100" class="fx-icon"><circle cx="44" cy="44" r="24" fill="rgba(169,139,255,0.28)" stroke="#fff" stroke-width="6"/><line x1="62" y1="62" x2="86" y2="86" stroke="#a98bff" stroke-width="10" stroke-linecap="round"/><circle cx="36" cy="36" r="5" fill="#fff"/></svg>`,
+    SHUFFLE: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M22 34 H44 L62 66 H80" fill="none" stroke="#8c9bff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M72 56 L84 66 L72 76" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 66 H44 L62 34 H80" fill="none" stroke="#3fe3ff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M72 24 L84 34 L72 44" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    FAVOR: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M18 36 H72 M60 24 L74 36 L60 48" fill="none" stroke="#3fe0c0" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M82 64 H28 M40 52 L26 64 L40 76" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    NOPE: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M50 8 L86 24 V52 C86 72 68 86 50 94 C32 86 14 72 14 52 V24 Z" fill="#4c1d95" stroke="#b07bff" stroke-width="6"/><path d="M34 36 L66 68 M66 36 L34 68" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>`,
+    COMBO: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M50 8 L61 36 L92 38 L68 58 L76 88 L50 72 L24 88 L32 58 L8 38 L39 36 Z" fill="#ffd84a" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>`,
+  };
+
   const FX_META = {
-    KERNEL_PANIC: { color: '#ff4d5e', label: 'KERNEL PANIC!', shake: true, wait: 500 },
-    DEFUSE:       { color: '#47e39a', label: 'PATCHED!', wait: 700 },
-    SKIP:         { color: '#3fe3ff', label: 'CONTINUE!', streaks: true, wait: 600 },
-    ATTACK:       { color: '#ff9d2e', label: 'DDOS!', shake: true, wait: 800 },
-    PEEK:         { color: '#a98bff', label: 'GIT LOG', wait: 750 },
-    SHUFFLE:      { color: '#8c9bff', label: 'REHASH!', wait: 950 },
-    FAVOR:        { color: '#3fe0c0', label: 'PULL REQUEST!', wait: 800 },
-    NOPE:         { color: '#b07bff', label: 'FIREWALL!', shake: true, wait: 750 },
-    COMBO:        { color: '#ffd84a', label: 'KOMBO!', streaks: true, wait: 1000 },
+    KERNEL_PANIC: { color: '#ff4d5e', shake: true, wait: 600 },
+    DEFUSE:       { color: '#47e39a', wait: 700 },
+    SKIP:         { color: '#3fe3ff', streaks: true, wait: 600 },
+    ATTACK:       { color: '#ff9d2e', shake: true, wait: 800 },
+    PEEK:         { color: '#a98bff', wait: 750 },
+    SHUFFLE:      { color: '#8c9bff', wait: 950 },
+    FAVOR:        { color: '#3fe0c0', wait: 800 },
+    NOPE:         { color: '#b07bff', shake: true, wait: 750 },
+    COMBO:        { color: '#ffd84a', streaks: true, wait: 950 },
   };
 
   const fxMeta = (type) => FX_META[type] || FX_META.COMBO;
@@ -780,7 +794,6 @@
     if (token !== runtime.gameToken) throw new G.Aborted();
   }
 
-  // Kartu terbang dari pemain -> tengah layar (zoom) -> tumpukan buang.
   async function animateCardPlay(types, actorId) {
     const token = runtime.gameToken;
     const fromEl = seatEl(actorId);
@@ -840,7 +853,6 @@
     setTimeout(() => deck.classList.remove('deck-scan'), 2000);
   }
 
-  // Kartu tertutup melesat dari satu pemain ke pemain lain (Pull Request).
   function flyBackBetween(fromId, toId, color) {
     const from = seatEl(fromId);
     const to = seatEl(toId);
@@ -856,36 +868,58 @@
     ], { duration: 700, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }).finished.catch(() => {}).then(() => img.remove());
   }
 
-  // Efek layar untuk tiap jenis kartu. Mengembalikan promise yang selesai saat efek "cukup terlihat".
   function cardFx(type, ctx = {}) {
     const meta = fxMeta(type);
-    const el = document.createElement('div');
-    el.className = 'kc-fx';
-    el.style.setProperty('--c', meta.color);
-    el.innerHTML = '<span class="ring"></span><span class="ring r2"></span><span class="ring r3"></span>';
-    if (meta.streaks) {
-      for (let i = 0; i < 8; i++) {
-        const s = document.createElement('span');
-        s.className = 'streak';
-        s.style.top = `${8 + Math.random() * 84}%`;
-        s.style.animationDelay = `${i * 45}ms`;
-        el.appendChild(s);
+    const svgMarkup = FX_SVGS[type] || FX_SVGS.COMBO;
+    const isTargetingOpponent = ctx.targetId != null && ctx.targetId !== 0;
+    const hitHumanScreen = ctx.targetId === 0 || (type === 'KERNEL_PANIC' && ctx.actorId === 0);
+
+    if (isTargetingOpponent) {
+      const targetEl = seatEl(ctx.targetId);
+      if (targetEl) {
+        const c = centerOf(targetEl);
+        const fx = document.createElement('div');
+        fx.className = 'kc-target-fx';
+        fx.style.setProperty('--c', meta.color);
+        fx.style.left = `${c.x}px`;
+        fx.style.top = `${c.y}px`;
+        fx.innerHTML = `<span class="fx-ring"></span>${svgMarkup}`;
+        document.body.appendChild(fx);
+        setTimeout(() => fx.remove(), 1000);
       }
     }
-    const label = document.createElement('div');
-    label.className = 'label';
-    label.textContent = meta.label;
-    el.appendChild(label);
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 1400);
 
-    const game = $('game-screen');
-    if (meta.shake && game) {
-      game.classList.remove('kc-shake');
-      void game.offsetWidth;
-      game.classList.add('kc-shake');
-      setTimeout(() => game.classList.remove('kc-shake'), 700);
+    if (hitHumanScreen || (!isTargetingOpponent && (type === 'SKIP' || type === 'DEFUSE' || type === 'NOPE' || type === 'SHUFFLE' || type === 'PEEK'))) {
+      const el = document.createElement('div');
+      el.className = 'kc-fx';
+      el.style.setProperty('--c', meta.color);
+
+      if (meta.streaks) {
+        for (let i = 0; i < 8; i++) {
+          const s = document.createElement('span');
+          s.className = 'streak';
+          s.style.top = `${8 + Math.random() * 84}%`;
+          s.style.animationDelay = `${i * 45}ms`;
+          el.appendChild(s);
+        }
+      }
+
+      const wrap = document.createElement('div');
+      wrap.className = 'fx-screen-icon';
+      wrap.innerHTML = svgMarkup;
+      el.appendChild(wrap);
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1150);
+
+      const game = $('game-screen');
+      if (meta.shake && game && hitHumanScreen) {
+        game.classList.remove('kc-shake');
+        void game.offsetWidth;
+        game.classList.add('kc-shake');
+        setTimeout(() => game.classList.remove('kc-shake'), 650);
+      }
     }
+
     if (type === 'SHUFFLE') deckShuffleFx();
     if (type === 'PEEK') deckScanFx();
     if (type === 'FAVOR' && ctx.actorId != null && ctx.targetId != null) flyBackBetween(ctx.actorId, ctx.targetId, meta.color);
@@ -893,7 +927,6 @@
     return G.delay(meta.wait || 650);
   }
 
-  // Kartu terbang dari posisi layar (rect) ke avatar pemain, lalu selesai.
   function flyFromRect(rect, src, toEl, ms = 650) {
     if (!toEl || !document.body.animate) return Promise.resolve();
     const c = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
@@ -907,10 +940,6 @@
     ], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }).finished.catch(() => {}).then(() => img.remove());
   }
 
-  // Tampilkan tangan target dalam keadaan tertutup.
-  //   mode 'pick'   : kamu mengklik 1 kartu tertutup untuk dicuri.
-  //   mode 'victim' : AI mencuri dari tanganmu; sorotan berputar lalu berhenti di chosenUid.
-  // cards = [{uid, type}] (sudah diacak). Mengembalikan uid kartu yang dicuri.
   function showStealPicker({ thiefId, targetId, cards, mode, chosenUid }) {
     const token = runtime.gameToken;
     return new Promise((resolve, reject) => {
@@ -973,7 +1002,6 @@
         return;
       }
 
-      // mode victim: sorotan berputar, melambat, berhenti di kartu terpilih
       const chosenIdx = Math.max(0, cards.findIndex((c) => c.uid === chosenUid));
       const loops = nodes.length > 8 ? 1 : 2;
       const steps = chosenIdx + nodes.length * loops;
@@ -994,10 +1022,11 @@
     });
   }
 
+  G.isNopeWindowOpen = () => typeof activeNopeResolver === 'function';
+  G.resolveActiveNope = resolveActiveNope;
   G.animateCardPlay = animateCardPlay;
   G.cardFx = cardFx;
   G.showStealPicker = showStealPicker;
-
   G.notify = notify;
   G.triggerPlayerFx = triggerPlayerFx;
   G.createCardFace = createCardFace;

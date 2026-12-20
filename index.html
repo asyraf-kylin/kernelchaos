@@ -91,17 +91,15 @@
     </div>
   </main>
 
-  <!-- STORY INTRO (muncul tiap masuk/refresh) -->
+  <!-- STORY INTRO -->
   <div id="story-overlay" class="hidden fixed inset-0 z-[70]">
     <div class="story-backdrop"></div>
     <div class="story-stage">
       <button id="btn-story-skip" type="button" class="story-skip-btn">Lewati</button>
-
       <div class="story-actors" aria-hidden="true">
         <img id="story-char-left" class="story-char is-left" src="assets/story/char1-neutral.png" alt="" />
         <img id="story-char-right" class="story-char is-right is-dim" src="assets/story/char2-neutral.png" alt="" />
       </div>
-
       <div class="story-dialog-wrap">
         <div class="story-dialog-box">
           <div class="story-dialog-meta">
@@ -137,7 +135,6 @@
 
   <!-- GAME -->
   <main id="game-screen" class="hidden w-full flex flex-col px-3 sm:px-6">
-
     <!-- Tombol aturan + audio -->
     <div class="flex items-center justify-end gap-3 z-20">
       <button id="btn-audio-toggle" title="Musik" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold text-slate-100 flex items-center justify-center transition backdrop-blur" aria-pressed="false">
@@ -148,14 +145,12 @@
       </button>
     </div>
 
-    <!-- Tengah Meja: Lawan (samping) + Dek/Discard + Info -->
+    <!-- Tengah Meja -->
     <div class="flex-1 min-h-0 flex items-center justify-between gap-3 sm:gap-6 lg:gap-10 py-2 z-10">
-      <!-- Lawan di samping kiri (avatar bulat + tumpukan kartu tertutup) -->
       <div class="shrink-0 flex flex-col items-center justify-center gap-3 sm:gap-4 w-[110px] sm:w-[150px] lg:w-[170px]">
         <div id="bots-container" class="flex flex-col items-center gap-3 sm:gap-4"></div>
       </div>
 
-      <!-- Dek + Play Zone (tengah, area utama) -->
       <div class="flex-1 min-w-0 flex items-center justify-center gap-5 sm:gap-10 lg:gap-16">
         <div class="flex flex-col items-center">
           <button id="deck-draw-btn" class="relative w-28 sm:w-36 md:w-44 lg:w-48 rounded-xl overflow-hidden bg-slate-900 border border-slate-700 draw-deck-stack transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed" style="aspect-ratio: 5 / 7" title="Klik untuk tarik kartu">
@@ -196,7 +191,6 @@
 
     <!-- Bawah: Portrait + Kartu Tangan -->
     <div class="flex items-end gap-3 sm:gap-5 z-20 pt-1">
-      <!-- Portrait Pemain -->
       <div class="player-portrait-card shrink-0 p-3 flex flex-col items-center gap-1.5 w-[124px] sm:w-[136px]">
         <div id="player-avatar" class="player-avatar"><img src="assets/ui/avatar-default.svg" alt="Avatar pemain" class="w-full h-full object-cover block rounded-full" draggable="false" /></div>
         <div class="player-nameplate px-3 py-0.5 rounded-md text-xs font-black tracking-wider uppercase text-center">KAMU</div>
@@ -207,7 +201,6 @@
         </div>
       </div>
 
-      <!-- Area Kartu Tangan -->
       <div class="flex-1 min-w-0 flex flex-col items-center">
         <div id="hand-hint" class="sr-only"></div>
         <div id="player-hand" class="w-full"></div>
@@ -223,7 +216,7 @@
       </div>
     </div>
 
-    <!-- Spectator bar (muncul saat pemain mati tapi game lanjut) -->
+    <!-- Spectator bar -->
     <div id="spectator-bar" class="spectator-bar hidden">
       <div class="min-w-0">
         <p class="text-sm font-bold text-rose-300">Kamu tereliminasi</p>
@@ -233,7 +226,7 @@
     </div>
   </main>
 
-  <!-- MODAL: KERNEL PANIC 10 DETIK (Manual Defuse) -->
+  <!-- MODAL: KERNEL PANIC 10 DETIK -->
   <div id="modal-kp-countdown" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-slate-900 border-2 border-rose-500 rounded-3xl p-6 shadow-2xl text-center animate-slide-up">
       <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/15 text-rose-300 text-xs font-mono font-extrabold mb-3">
@@ -323,21 +316,26 @@
     </div>
   </div>
 
-  <!-- MODAL: NOPE -->
-  <div id="modal-nope" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-slate-900 border-2 border-violet-500 rounded-2xl p-6 shadow-2xl text-center animate-slide-up">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 text-violet-300 text-xs font-mono font-semibold mb-3">
-        REAKSI CEPAT // <span id="nope-countdown">3</span>s
+  <!-- FLOATING PANEL: NOPE (di samping kanan, bukan popup tengah) -->
+  <div id="modal-nope" class="hidden fixed right-4 bottom-32 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 z-50 w-72 max-w-[calc(100vw-2rem)] bg-slate-900/95 backdrop-blur-md border-2 border-violet-500 rounded-2xl p-4 shadow-2xl animate-slide-up">
+    <div class="flex items-center justify-between gap-2 mb-2">
+      <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 text-[10px] font-mono font-extrabold">
+        REAKSI // <span id="nope-countdown">3</span>s
       </div>
-      <h3 class="text-lg font-bold text-white mb-1">Blokir dengan FIREWALL?</h3>
-      <p id="nope-action-desc" class="text-sm text-slate-300 mb-5"></p>
-      <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-5">
-        <div id="nope-progress" class="h-full bg-violet-500 transition-all duration-100" style="width: 100%"></div>
-      </div>
-      <div class="flex gap-3">
-        <button id="btn-use-nope" class="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm transition">Pakai Nope</button>
-        <button id="btn-skip-nope" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition">Lewati</button>
-      </div>
+      <span class="text-[10px] font-mono text-slate-400">Opsional</span>
+    </div>
+    <h3 class="text-sm font-black text-white leading-tight">Blokir dengan FIREWALL?</h3>
+    <p id="nope-action-desc" class="text-[11px] text-slate-300 mt-1 mb-3 leading-snug"></p>
+    <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-3">
+      <div id="nope-progress" class="h-full bg-violet-500 transition-all duration-100" style="width: 100%"></div>
+    </div>
+    <div class="flex gap-2">
+      <button id="btn-use-nope" class="flex-1 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs transition shadow-lg shadow-violet-500/20">
+        Pakai Firewall
+      </button>
+      <button id="btn-skip-nope" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition">
+        Lewati
+      </button>
     </div>
   </div>
 
@@ -357,7 +355,7 @@
         <li><strong class="text-violet-400">PEEK:</strong> Lihat 3 kartu teratas dek secara rahasia.</li>
         <li><strong class="text-indigo-400">SHUFFLE:</strong> Kocok ulang dek.</li>
         <li><strong class="text-teal-400">FAVOR:</strong> Pilih/seret ke lawan. Lawan memilih sendiri 1 kartu untuk diberikan kepadamu.</li>
-        <li><strong class="text-violet-300">NOPE:</strong> Batalkan kartu aksi (bisa di-Nope balik).</li>
+        <li><strong class="text-violet-300">NOPE:</strong> Batalkan kartu aksi (bisa di-Nope balik, termasuk bukan di giliranmu).</li>
         <li><strong class="text-slate-200">Kombo 2 kembar (Bug / Cookie / Phishing / Spam):</strong> Seret salah satunya ke AI target, atau pilih 2 kartu kembar lalu pilih target. Tangan target muncul tertutup dan kamu memilih 1 kartunya.</li>
       </ul>
       <a href="Panduan%20Kernel%20Chaos.pdf" download class="mt-5 block w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/30 text-rose-200 text-center text-sm font-semibold transition">Unduh panduan lengkap (PDF)</a>

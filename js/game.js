@@ -49,7 +49,6 @@
     runtime.lastTurnPlayerId = null;
     runtime.dragCardUid = null;
 
-    // ambil profil pemain dari lobby (sudah divalidasi)
     const nameInput = $('player-name-input');
     const pickedName = (window.Game.normalizePlayerName ? window.Game.normalizePlayerName(nameInput ? nameInput.value : runtime.playerName || '') : (nameInput ? nameInput.value : runtime.playerName || '').trim());
     runtime.playerName = (window.Game.isValidPlayerName && window.Game.isValidPlayerName(pickedName)) ? pickedName : (runtime.playerName || 'Player');
@@ -63,9 +62,9 @@
 
     const players = [{ id: 0, name: runtime.playerName, avatarUrl: runtime.playerAvatar || '', isBot: false, alive: true, hand: [], knownTop: null, knownTop3: null }];
     for (let i = 0; i < runtime.selectedBotCount; i++) {
-      const profile = (window.Game.BOT_PROFILES && window.Game.BOT_PROFILES[i]) || { name: `Bot-${i+1}`, avatar: '' };
+      const profile = (window.Game.BOT_PROFILES && window.Game.BOT_PROFILES[i]) || { name: `Bot-${i + 1}`, avatar: '' };
       const avatarUrl = profile.avatar ? (profile.avatar.startsWith('data:') || profile.avatar.startsWith('http') ? profile.avatar : (window.Game.ASSET_BASE + profile.avatar)) : '';
-      players.push({ id: i + 1, name: profile.name || `Bot-${i+1}`, avatarUrl, isBot: true, alive: true, hand: [], knownTop: null, knownTop3: null });
+      players.push({ id: i + 1, name: profile.name || `Bot-${i + 1}`, avatarUrl, isBot: true, alive: true, hand: [], knownTop: null, knownTop3: null });
     }
 
     const deck = buildActionDeck();
@@ -74,7 +73,6 @@
       for (let i = 0; i < 7; i++) p.hand.push(deck.shift());
     }
 
-    // Rulebook: deal one Defuse to each player, then shuffle up to two extras back in.
     const extraDefuse = Math.min(2, Math.max(0, 6 - players.length));
     for (let i = 0; i < extraDefuse; i++) deck.push(makeCard('DEFUSE'));
 
@@ -113,8 +111,6 @@
     return p.hand.splice(idx, 1)[0];
   }
 
-  // Satu-satunya jalur kombo (pemain & bot). Kartu pasangan WAJIB benar-benar ada di tangan
-  // dan dibuang dulu; kalau tidak, tidak ada pencurian sama sekali.
   async function playComboPair(actorId, targetId, cardType) {
     const state = runtime.state;
     const actor = getPlayerById(actorId);
@@ -130,14 +126,12 @@
     actor.hand = actor.hand.filter((c) => c.uid !== pair[0].uid && c.uid !== pair[1].uid);
     renderAll();
 
-    // 1) kartu pasangan terlihat dibuang ke meja
     await G.animateCardPlay([pair[0].type, pair[1].type], actorId);
     state.discard.push(pair[0], pair[1]);
     triggerPlayerFx(actorId, 'favor', 1500);
     triggerPlayerFx(targetId, 'favor', 1500);
     renderAll();
 
-    // 2) lawan boleh Firewall
     const cancelled = await resolveNopeChain(actorId, `pasangan ${CARD_TYPES[cardType].name}`, 'COMBO');
     if (cancelled || !target.alive || target.hand.length === 0) {
       state.busy = false;
@@ -145,7 +139,6 @@
       return true;
     }
 
-    // 3) pilih kartu yang dicuri
     await G.cardFx('COMBO', { actorId, targetId });
     const faces = shuffleArray(target.hand.map((c) => ({ uid: c.uid, type: c.type })));
     let pickedUid;
@@ -160,7 +153,6 @@
       pickedUid = chosen.uid;
     }
 
-    // 4) pindahkan kartu
     let idx = target.hand.findIndex((c) => c.uid === pickedUid);
     if (idx === -1) idx = Math.floor(Math.random() * target.hand.length);
     const [stolen] = target.hand.splice(idx, 1);
@@ -184,18 +176,8 @@
 
   function chooseBotFavorCardToGive(bot) {
     const priority = {
-      DEFUSE: 100,
-      NOPE: 80,
-      ATTACK: 70,
-      SKIP: 60,
-      SHUFFLE: 50,
-      PEEK: 40,
-      FAVOR: 35,
-      BUG: 10,
-      COOKIE: 10,
-      PHISHING: 10,
-      SPAM: 10,
-      KERNEL_PANIC: 0,
+      DEFUSE: 100, NOPE: 80, ATTACK: 70, SKIP: 60, SHUFFLE: 50, PEEK: 40, FAVOR: 35,
+      BUG: 10, COOKIE: 10, PHISHING: 10, SPAM: 10, KERNEL_PANIC: 0,
     };
     let best = bot.hand[0];
     for (const c of bot.hand) {
@@ -221,7 +203,6 @@
         return;
       }
       if (forcedTargetId !== null && others.some((p) => p.id === forcedTargetId)) {
-        // target sudah dipilih lewat drag & drop ke AI
         targetId = forcedTargetId;
       } else if (!player.isBot) {
         renderAll();
@@ -261,7 +242,9 @@
       return;
     }
 
-    await G.cardFx(card.type, { actorId: player.id, targetId });
+    if (card.type !== 'ATTACK') {
+      await G.cardFx(card.type, { actorId: player.id, targetId });
+    }
 
     if (card.type === 'SKIP') {
       await endSingleTurn();
@@ -273,6 +256,7 @@
       advanceToNextAlivePlayer();
       const victim = state.players[state.currentPlayerIdx];
       triggerPlayerFx(victim.id, 'attack', 1500);
+      await G.cardFx('ATTACK', { actorId: player.id, targetId: victim.id });
       state.busy = false;
       renderAll();
       if (victim.isBot) {
@@ -303,7 +287,6 @@
       if (target && target.alive && target.hand.length > 0) {
         triggerPlayerFx(player.id, 'favor', 1400);
         triggerPlayerFx(target.id, 'favor', 1400);
-        // Pull Request: yang DIMINTA yang memilih kartu. Kalau targetnya kamu, kamu yang memilih.
         let chosen;
         if (target.isBot) {
           chosen = chooseBotFavorCardToGive(target);
@@ -400,7 +383,6 @@
       return;
     }
 
-    // Kena KERNEL PANIC -> animasi merah pada ikon pemain
     triggerPlayerFx(player.id, 'panic', 1900);
     G.cardFx('KERNEL_PANIC', { actorId: player.id }).catch(() => {});
     await delay(450);
@@ -417,7 +399,6 @@
       state.discard.push(drawn);
       renderAll();
 
-      // Jika pemain manusia mati, lanjut sebagai spectator (game tidak berhenti)
       if (!player.isBot) {
         showSpectatorBar();
       }
@@ -502,7 +483,6 @@
     const human = state.players[0];
     const alive = state.players.filter((p) => p.alive);
 
-    // Game berakhir hanya saat pemenang tersisa 1, atau semua mati.
     if (alive.length > 1) return false;
 
     state.gameOver = true;
@@ -600,11 +580,14 @@
 
   function handlePlayerCardClick(card) {
     const state = runtime.state;
+    if (card.type === 'NOPE' && G.isNopeWindowOpen && G.isNopeWindowOpen()) {
+      G.resolveActiveNope(true);
+      return;
+    }
     if (state.gameOver || state.busy || state.currentPlayerIdx !== 0 || !state.players[0].alive) return;
     const meta = CARD_TYPES[card.type];
 
     if (meta.category === 'defuse' || meta.category === 'nope') {
-      // info hanya via help; jangan spam teks
       return;
     }
 
@@ -624,7 +607,6 @@
       if (first && first.type === card.type && sel.length < 2) {
         state.selectedCardUids = [...sel, card.uid];
         renderAll();
-        // Pair lengkap: langsung minta target (tanpa tombol)
         run(async () => {
           if (state.busy || state.gameOver || state.currentPlayerIdx !== 0) return;
           const player = state.players[0];
@@ -644,7 +626,6 @@
         });
         return;
       }
-      // beda jenis -> ganti seleksi
       state.selectedCardUids = [card.uid];
       renderAll();
       return;
@@ -663,7 +644,6 @@
     await drawCardForPlayer(0);
   }
 
-  // ---------- DRAG & DROP ----------
   function clearDropHighlights() {
     document.querySelectorAll('.drop-target-active').forEach((el) => {
       el.classList.remove('drop-target-active');
@@ -699,7 +679,6 @@
         if (!card) return;
         handleCardDropOnZone(card.uid);
       });
-      // allow click on discard/play area to deselect (no button needed)
       playZone.addEventListener('click', () => {
         if (runtime.state && runtime.state.selectedCardUids.length) {
           runtime.state.selectedCardUids = [];
@@ -719,7 +698,6 @@
     if (meta.category === 'defuse' || meta.category === 'nope') return;
 
     if (meta.category === 'combo') {
-      // toggle selection
       const sel = state.selectedCardUids;
       if (sel.includes(card.uid)) state.selectedCardUids = sel.filter((id) => id !== card.uid);
       else {
@@ -741,7 +719,6 @@
     if (!card) return;
     const target = getPlayerById(botId);
     if (!target || !target.alive) return;
-    const meta = CARD_TYPES[card.type];
 
     if (card.type === 'FAVOR') {
       state.selectedCardUids = [];
@@ -749,7 +726,6 @@
       return;
     }
 
-    // Kombo lewat drag: seret salah satu kartu kembar (yang memenuhi aturan kombo) ke AI target.
     if (G.isComboType(card.type)) {
       const pair = state.players[0].hand.filter((c) => c.type === card.type);
       if (pair.length >= 2 && target.hand.length > 0) {
@@ -762,12 +738,10 @@
     handleCardDropOnZone(cardUid);
   }
 
-  // Expose for UI
   G.clearDropHighlights = clearDropHighlights;
   G.handleCardDropOnBot = handleCardDropOnBot;
   G.handleCardDropOnZone = handleCardDropOnZone;
 
-  // ---------- EVENT LISTENERS ----------
   document.querySelectorAll('.bot-opt').forEach((btn) => {
     btn.addEventListener('click', () => {
       runtime.selectedBotCount = parseInt(btn.dataset.bots, 10);
@@ -818,7 +792,6 @@
   $('btn-close-rules').addEventListener('click', () => $('modal-rules').classList.add('hidden'));
   $('btn-close-rules-2').addEventListener('click', () => $('modal-rules').classList.add('hidden'));
 
-  // ---------- PROFILE / NAME VALIDATION ----------
   const nameInput = $('player-name-input');
   const nameError = $('player-name-error');
   const avatarBtn = $('btn-pick-avatar');
@@ -867,7 +840,7 @@
     nameInput.value = runtime.playerName || '';
     nameInput.addEventListener('input', () => {
       const nm = getProfileName();
-      runtime.playerName = nm; // boleh kosong saat diketik, tapi wajib saat masuk menu
+      runtime.playerName = nm;
       localStorage.setItem('ie_player_name', nm);
       if (window.Game.isValidPlayerName && window.Game.isValidPlayerName(nm)) clearNameError();
       refreshLobbyProfile();
@@ -881,7 +854,7 @@
       const reader = new FileReader();
       reader.onload = () => {
         runtime.playerAvatar = String(reader.result || '');
-        try { localStorage.setItem('ie_player_avatar', runtime.playerAvatar); } catch (e) { /* storage penuh, tetap pakai untuk sesi ini */ }
+        try { localStorage.setItem('ie_player_avatar', runtime.playerAvatar); } catch (e) {}
         if (avatarFilename) avatarFilename.textContent = file.name;
         refreshLobbyProfile();
       };
@@ -896,7 +869,6 @@
   setupDragAndDrop();
   G.handlePlayerCardClick = handlePlayerCardClick;
 
-  // Online mode (coming soon)
   const onlineBtn = $('btn-mode-online');
   const comingSoon = $('modal-coming-soon');
   const closeComingSoon = $('btn-close-coming-soon');
@@ -908,7 +880,6 @@
     comingSoon.addEventListener('click', (e) => { if (e.target === comingSoon) comingSoon.classList.add('hidden'); });
   }
 
-  // ---------- AUDIO (musik lokal, no-autoplay paksa) ----------
   G.Audio = (() => {
     const tracks = {
       lobby: new Audio(assetUrl(ASSETS.audio.lobby)),
@@ -940,7 +911,7 @@
       if (current && current !== next) { current.pause(); current.currentTime = 0; }
       current = next;
       if (!enabled) return;
-      try { await next.play(); } catch (_) { /* file belum ada / autoplay diblokir */ }
+      try { await next.play(); } catch (_) {}
     }
 
     function stop() {
@@ -959,9 +930,8 @@
     async function toggle() { await setEnabled(!enabled); }
     async function unlockAndPlay(name) { desired = name; if (enabled) await play(name); syncButtons(); }
 
-    // Jika file audio gagal dimuat, jangan ganggu game
     Object.entries(tracks).forEach(([name, a]) => {
-      a.addEventListener('error', () => { /* biarkan; file bisa ditambahkan nanti */ });
+      a.addEventListener('error', () => {});
     });
 
     syncButtons();
@@ -972,10 +942,12 @@
   const audioBtnLobby = $('btn-audio-toggle-lobby');
   if (audioBtn) audioBtn.addEventListener('click', () => G.Audio.toggle());
   if (audioBtnLobby) audioBtnLobby.addEventListener('click', () => G.Audio.toggle());
-  // unlock audio on first gesture anywhere
-  document.addEventListener('pointerdown', () => { if (G.Audio && G.Audio.enabled) G.Audio.unlockAndPlay($('game-screen').classList.contains('hidden') ? 'lobby' : 'game'); }, { passive: true });
+  document.addEventListener('pointerdown', () => {
+    if (G.Audio && G.Audio.enabled) {
+      G.Audio.unlockAndPlay($('game-screen').classList.contains('hidden') ? 'lobby' : 'game');
+    }
+  }, { passive: true });
 
-  // ---------- SPECTATOR EXIT ----------
   const spectateExit = $('btn-spectate-exit');
   if (spectateExit) spectateExit.addEventListener('click', () => {
     runtime.gameToken++;
@@ -988,7 +960,6 @@
     G.Audio && G.Audio.play('lobby');
   });
 
-  // Saat mulai game, ganti musik ke game (wrap setelah listener terpasang; listener memanggil startNewGame() saat klik)
   const _startNewGame = startNewGame;
   startNewGame = function() {
     hideSpectatorBar();
@@ -996,11 +967,9 @@
     G.Audio && G.Audio.play('game');
   };
 
-  // ---------- INIT ----------
   const lobbyCardImgs = [...document.querySelectorAll('[data-lobby-random-card]')];
   const lobbyCardTypes = Object.keys(ASSETS.cards).filter((type) => type !== 'KERNEL_PANIC');
   shuffleArray(lobbyCardTypes);
   lobbyCardImgs.forEach((img, index) => { img.src = assetUrl(ASSETS.cards[lobbyCardTypes[index % lobbyCardTypes.length]]); });
   setupDeckArt();
-
 })();
