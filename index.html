@@ -11,9 +11,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
-  <script defer src="js/constants.js"></script>
-  <script defer src="js/ui.js"></script>
-  <script defer src="js/game.js"></script>
 </head>
 <body class="flex flex-col min-h-screen text-slate-200">
 
@@ -130,6 +127,60 @@
         </div>
       </div>
       <button id="btn-start-game" class="mt-7 w-full py-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm tracking-wide transition shadow-lg shadow-cyan-500/20">Mulai</button>
+    </div>
+  </main>
+
+  <!-- ONLINE LOBBY SCREEN -->
+  <main id="online-screen" class="ai-settings-screen hidden flex-1 w-full px-4 py-6 sm:px-6 sm:py-10">
+    <div class="w-full max-w-2xl mx-auto my-auto grid md:grid-cols-2 gap-4">
+      <div class="bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 shadow-2xl animate-slide-up">
+        <button id="btn-online-back" type="button" class="mb-5 text-xs font-mono text-slate-400 hover:text-white transition">← Kembali</button>
+        <h2 class="text-2xl font-extrabold text-white tracking-tight">Main Online</h2>
+        <p class="text-xs text-slate-400 mt-2 leading-relaxed">P2P via WebRTC (PeerJS). Host membuat room, teman join pakai kode. Mendukung 2–4 pemain.</p>
+
+        <div class="mt-6 space-y-4">
+          <div>
+            <label class="block text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold mb-2">Buat room (jadi host)</label>
+            <button id="btn-online-create" type="button" class="w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm transition">Buat Room</button>
+          </div>
+          <div class="border-t border-slate-800 pt-4">
+            <label class="block text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold mb-2">Join dengan kode</label>
+            <div class="flex gap-2">
+              <input id="online-room-code-input" type="text" maxlength="12" placeholder="Kode room" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70 font-mono uppercase" />
+              <button id="btn-online-join" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-sm transition">Join</button>
+            </div>
+          </div>
+          <p id="online-status" class="text-[11px] text-slate-400 font-mono min-h-[1.2em]">Belum terhubung.</p>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 shadow-2xl animate-slide-up">
+        <div class="flex items-center justify-between gap-3 mb-4">
+          <h3 class="text-sm font-bold text-white">Room Lobby</h3>
+          <span id="online-room-badge" class="hidden px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-mono text-cyan-300"></span>
+        </div>
+        <div id="online-room-empty" class="rounded-xl border border-dashed border-slate-700 bg-slate-950/30 p-4 text-xs text-slate-400">
+          Buat room atau masukkan kode untuk bergabung.
+        </div>
+        <div id="online-room-panel" class="hidden">
+          <div class="flex items-center gap-2 mb-3">
+            <div class="flex-1 min-w-0 px-3 py-2 rounded-lg bg-slate-950/60 border border-slate-700">
+              <div class="text-[10px] font-mono text-slate-500 uppercase">Kode Room</div>
+              <div id="online-room-code-display" class="font-mono text-sm text-white tracking-wider truncate">-</div>
+            </div>
+            <button id="btn-online-copy-code" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200">Copy</button>
+          </div>
+          <div class="mb-3">
+            <div class="text-[10px] font-mono text-slate-500 uppercase mb-2">Pemain (max 4)</div>
+            <div id="online-player-list" class="space-y-2"></div>
+          </div>
+          <div class="flex gap-2">
+            <button id="btn-online-start" type="button" class="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm transition disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed">Mulai Game</button>
+            <button id="btn-online-leave" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-sm transition">Keluar</button>
+          </div>
+          <p id="online-room-note" class="mt-2 text-[10px] text-slate-500 font-mono">Host yang bisa mulai. Minimal 2 pemain.</p>
+        </div>
+      </div>
     </div>
   </main>
 
@@ -378,15 +429,20 @@
     </div>
   </div>
 
-  <!-- MODAL: COMING SOON -->
-  <div id="modal-coming-soon" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl text-center animate-slide-up">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[11px] font-mono font-semibold mb-3">COMING SOON</div>
-      <h3 class="text-xl font-extrabold text-white">Mode Online</h3>
-      <p class="text-sm text-slate-400 mt-2">Multiplayer online sedang disiapkan. Untuk sekarang mainkan mode Vs AI dulu.</p>
-      <button id="btn-close-coming-soon" class="mt-5 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-sm border border-slate-700 transition">Oke</button>
+  <!-- MODAL: NAME REQUIRED -->
+  <div id="modal-name-required" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-amber-500/30 rounded-2xl p-6 shadow-2xl text-center animate-slide-up">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-mono font-semibold mb-3">PROFIL</div>
+      <h3 class="text-xl font-extrabold text-white">Nama wajib diisi</h3>
+      <p class="text-sm text-slate-400 mt-2">Isi nama dulu sebelum mulai main Vs AI atau Online.</p>
+      <button id="btn-close-name-required" class="mt-5 w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition">Oke</button>
     </div>
   </div>
 
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="js/constants.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/online.js"></script>
+  <script src="js/game.js"></script>
 </body>
 </html>

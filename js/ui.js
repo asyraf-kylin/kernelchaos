@@ -212,12 +212,16 @@
     }, 1250);
   }
 
+  function localPlayerId() { return (typeof runtime.myPlayerId === 'number') ? runtime.myPlayerId : 0; }
+  function localPlayer() { return runtime.state?.players?.find(p => p.id === localPlayerId()) || runtime.state?.players?.[0]; }
+
   function renderAll() {
     const state = runtime.state;
     const current = state.players[state.currentPlayerIdx];
+    const lp = localPlayer();
     if (!state.gameOver && current && current.id !== runtime.lastTurnPlayerId) {
       runtime.lastTurnPlayerId = current.id;
-      if (!current.isBot && current.alive) {
+      if (lp && current.id === lp.id && current.alive) {
         showTurnBanner();
       }
     }
@@ -225,12 +229,14 @@
     renderBots();
     renderCenter();
     renderPlayerHand();
+    try { window.Game.afterRender && window.Game.afterRender(); } catch(e) { console.error(e); }
   }
 
   function renderBots() {
     const state = runtime.state;
     const container = $('bots-container');
-    const bots = state.players.filter((p) => p.isBot);
+    const myId = localPlayerId();
+    const bots = state.players.filter((p) => p.id !== myId);
     const key = JSON.stringify({
       current: state.players[state.currentPlayerIdx]?.id,
       gameOver: state.gameOver,
@@ -271,7 +277,7 @@
         seat.style.borderColor = '';
         const uid = runtime.dragCardUid;
         runtime.dragCardUid = null;
-        if (uid != null && window.Game.handleCardDropOnBot) window.Game.handleCardDropOnBot(uid, bot.id);
+        if (uid != null && window.Game.handleCardDropOnTarget) window.Game.handleCardDropOnTarget(uid, bot.id);
       });
 
       const initials = (bot.name || 'BOT').replace('Bot-', '').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'BT';
@@ -308,15 +314,15 @@
           <span class="bot-count-badge">${count}</span>
         </div>
       `;
-      seat.querySelector('.bot-nameplate').textContent = bot.name;
+      seat.querySelector('.bot-nameplate').textContent = bot.name + (bot.isBot ? '' : '');
       setAvatarContent(seat.querySelector('.bot-avatar'), bot.name, bot.avatarUrl || '', initials);
       seat.querySelector('.stack-slot').replaceWith(stack);
       container.appendChild(seat);
     });
   }
 
-  function renderKernelPanicMeter(kpInDeck, deckLen) {
-    const human = runtime.state.players[0];
+  function renderKernelPanicMeter(kpInDeck, deckLen, known) {
+    const human = runtime.state.players.find(p=>p.id===localPlayerId()) || runtime.state.players[0];
     const pct = deckLen > 0 ? Math.round((kpInDeck / deckLen) * 100) : 0;
 
     const badge = $('kp-count-badge');
@@ -365,12 +371,21 @@
   function renderCenter() {
     const state = runtime.state;
     const current = state.players[state.currentPlayerIdx];
-    const kpInDeck = state.deck.filter((c) => c.type === 'KERNEL_PANIC').length;
+    const hiddenDeck = state.deck.length > 0 && state.deck[0] && state.deck[0].type === 'BACK';
+    const kpInDeck = hiddenDeck ? (typeof state.kpInDeck === 'number' ? state.kpInDeck : null) : state.deck.filter((c) => c.type === 'KERNEL_PANIC').length;
 
     $('deck-count').textContent = `${state.deck.length}`;
-    renderKernelPanicMeter(kpInDeck, state.deck.length);
+    if (kpInDeck == null) {
+      const badge = $('kp-count-badge'); if (badge) badge.textContent = '?';
+      const pctEl = $('kp-percent'); if (pctEl) pctEl.textContent = '?';
+      const bar = $('kp-risk-bar'); if (bar) { bar.style.width = '35%'; bar.className = 'h-full rounded-full transition-all duration-300 bg-amber-500'; }
+      const proxEl = $('kp-proximity-label'); if (proxEl) { proxEl.textContent = 'Info host'; proxEl.className = 'text-[10px] font-mono leading-tight truncate text-amber-400 font-semibold'; }
+    } else {
+      renderKernelPanicMeter(kpInDeck, state.deck.length);
+    }
 
-    const canAct = !state.gameOver && !state.busy && !current.isBot && current.alive;
+    const myId = localPlayerId();
+    const canAct = !state.gameOver && !state.busy && current && current.alive && current.id === myId;
     $('deck-draw-btn').disabled = !canAct;
 
     const discardEl = $('discard-pile');
@@ -391,14 +406,14 @@
 
   function getDefaultHintText() {
     const state = runtime.state;
-    const player = state.players[0];
+    const player = state.players.find(p => p.id === localPlayerId()) || state.players[0];
 
     if (state.selectedCardUids.length === 0) return '';
     if (state.selectedCardUids.length === 2) {
       const c1 = player.hand.find((c) => c.uid === state.selectedCardUids[0]);
       const c2 = player.hand.find((c) => c.uid === state.selectedCardUids[1]);
       if (c1 && c2 && c1.type === c2.type) {
-        return `Pasangan ${CARD_TYPES[c1.type].name} siap. Seret salah satunya ke AI target untuk mencuri 1 kartu acak.`;
+        return `Pasangan ${CARD_TYPES[c1.type].name} siap. Seret ke lawan untuk mencuri 1 kartu acak.`;
       }
     }
     return 'Pilih/seret kartu kembar yang sama untuk kombo.';
@@ -441,10 +456,11 @@
 
   function renderPlayerHand() {
     const state = runtime.state;
-    const player = state.players[0];
+    const myId = localPlayerId();
+    const player = state.players.find(p => p.id === myId) || state.players[0];
     const handEl = $('player-hand');
 
-    const isMyTurn = !state.gameOver && !state.busy && state.currentPlayerIdx === 0 && player.alive;
+    const isMyTurn = !state.gameOver && !state.busy && state.players[state.currentPlayerIdx].id === player.id && player.alive;
     const avatarEl = $('player-avatar');
     if (avatarEl) {
       avatarEl.className = `player-avatar ${getAvatarFxClass(player, isMyTurn)}`;
@@ -637,21 +653,22 @@
       const list = $('target-list');
       list.innerHTML = '';
 
+      const myId = (typeof runtime.myPlayerId === 'number') ? runtime.myPlayerId : 0;
       runtime.state.players
-        .filter((p) => p.isBot && p.alive)
-        .forEach((bot) => {
+        .filter((p) => p.alive && p.id !== myId)
+        .forEach((p) => {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.disabled = bot.hand.length === 0;
+          btn.disabled = p.hand.length === 0;
           btn.className =
             'w-full py-2.5 px-4 rounded-xl bg-slate-50 hover:bg-sky-50 border border-slate-200 hover:border-sky-400 flex items-center justify-between transition disabled:opacity-40 disabled:cursor-not-allowed';
           btn.innerHTML =
             '<span class="font-bold text-sm text-slate-900"></span><span class="text-xs font-mono text-sky-600 font-semibold"></span>';
-          btn.children[0].textContent = bot.name;
-          btn.children[1].textContent = `${bot.hand.length} kartu`;
+          btn.children[0].textContent = p.name + (p.isBot ? ' (AI)' : '');
+          btn.children[1].textContent = `${p.hand.length} kartu`;
           btn.onclick = () => {
             $('modal-target').classList.add('hidden');
-            resolve(bot.id);
+            resolve(p.id);
           };
           list.appendChild(btn);
         });

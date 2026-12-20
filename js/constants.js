@@ -71,14 +71,12 @@ window.Game = window.Game || {};
   ];
 
   G.normalizePlayerName = (name) => String(name || '').trim().replace(/\s+/g, ' ').slice(0, 18);
-  G.isValidPlayerName = (name) => {
-    return !!G.normalizePlayerName(name);
-  };
+  G.isValidPlayerName = (name) => !!G.normalizePlayerName(name);
 
   const storedName = G.normalizePlayerName(localStorage.getItem('ie_player_name') || '');
   G.runtime = {
     selectedBotCount: 2,
-    playerName: G.isValidPlayerName(storedName) ? storedName : '',
+    playerName: G.normalizePlayerName(storedName) || '',
     playerAvatar: localStorage.getItem('ie_player_avatar') || '',
     uidCounter: 1,
     gameToken: 0,
@@ -89,6 +87,9 @@ window.Game = window.Game || {};
     knownHandUids: new Set(),
     lastTurnPlayerId: null,
     dragCardUid: null,
+    mode: 'local', // local | online-host | online-guest
+    myPlayerId: 0,
+    net: null,
   };
 
   class Aborted extends Error {}
