@@ -516,7 +516,7 @@
       return;
     }
 
-    triggerPlayerFx(player.id, 'panic', 1900);
+    triggerPlayerFx(player.id, 'panic', null);
     G.cardFx('KERNEL_PANIC', { actorId: player.id }).catch(() => {});
     await delay(450);
 
@@ -537,6 +537,7 @@
     }
 
     if (!shouldDefuse || !defuseCard) {
+      G.clearPlayerFx(player.id);
       player.alive = false;
       state.discard.push(drawn);
       renderAll();
@@ -1578,7 +1579,11 @@
         return;
       }
       if (event.kind === 'player-fx' && Number.isInteger(event.playerId) && typeof event.type === 'string') {
-        G.triggerPlayerFx(event.playerId, event.type, Number(event.durationMs) || 1500);
+        G.triggerPlayerFx(event.playerId, event.type, event.persistent ? null : (Number(event.durationMs) || 1500));
+        return;
+      }
+      if (event.kind === 'player-fx-clear' && Number.isInteger(event.playerId)) {
+        G.clearPlayerFx(event.playerId);
       }
     },
     onIntent: (peerId, intent) => { run(() => handleHostIntent(peerId, intent)); },

@@ -19,10 +19,12 @@
   }
 
   function triggerPlayerFx(playerId, type, durationMs = 1500) {
-    broadcastGameEvent({ kind: 'player-fx', playerId, type, durationMs });
+    const persistent = durationMs === null;
+    broadcastGameEvent({ kind: 'player-fx', playerId, type, durationMs, persistent });
     const token = runtime.gameToken;
     runtime.playerFx[playerId] = type;
     if (runtime.state) renderAll();
+    if (persistent) return;
     setTimeout(() => {
       if (token !== runtime.gameToken) return;
       if (runtime.playerFx[playerId] === type) {
@@ -30,6 +32,13 @@
         if (runtime.state) renderAll();
       }
     }, durationMs);
+  }
+
+  function clearPlayerFx(playerId) {
+    if (runtime.playerFx[playerId] === undefined) return;
+    broadcastGameEvent({ kind: 'player-fx-clear', playerId });
+    delete runtime.playerFx[playerId];
+    if (runtime.state) renderAll();
   }
 
   function getAvatarFxClass(player, isTurn) {
@@ -491,9 +500,10 @@
     if (nameEl) nameEl.textContent = (player.name || 'KAMU').toUpperCase();
 
     const spectating = !player.alive && !state.gameOver;
-    $('player-status-badge').textContent = player.alive ? 'ONLINE' : (spectating ? 'SPECTATOR' : 'ELIMINASI');
+    const isPanicking = player.alive && runtime.playerFx[player.id] === 'panic';
+    $('player-status-badge').textContent = player.alive ? (isPanicking ? 'KERNEL PANIC!' : 'ONLINE') : (spectating ? 'SPECTATOR' : 'ELIMINASI');
     $('player-status-badge').className = player.alive
-      ? 'font-bold text-emerald-400'
+      ? (isPanicking ? 'font-bold text-rose-400' : 'font-bold text-emerald-400')
       : (spectating ? 'font-bold text-amber-400' : 'font-bold text-rose-400');
 
     const countEl = $('player-card-count');
@@ -1072,6 +1082,7 @@
   G.showStealPicker = showStealPicker;
   G.notify = notify;
   G.triggerPlayerFx = triggerPlayerFx;
+  G.clearPlayerFx = clearPlayerFx;
   G.createCardFace = createCardFace;
   G.setupDeckArt = setupDeckArt;
   G.clearNopeTimer = clearNopeTimer;
