@@ -265,12 +265,7 @@
         renderLobby();
         resolve();
       });
-      peer.on('connection', (conn) => {
-        conn.on('open', () => {
-          addHostConn(conn);
-          // wait for lobby:join
-        });
-      });
+      peer.on('connection', addHostConn);
       peer.on('error', (err) => {
         console.error(err);
         const msg = (err && err.type === 'unavailable-id') ? 'Kode bentrok, coba lagi.' : 'Gagal membuat room. Coba lagi.';
