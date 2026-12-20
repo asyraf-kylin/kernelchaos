@@ -8,7 +8,18 @@
     // Log/toast dinonaktifkan; status disampaikan lewat animasi ikon & indikator meja.
   }
 
+  function broadcastGameEvent(event, forGuest = () => event) {
+    if (runtime.mode !== 'online-host') return;
+    const net = G.online?.NET;
+    if (!net || !G.online?.sendEventToGuest) return;
+    net.players.filter((player) => !player.isHost).forEach((player) => {
+      if (!net.hostConns.get(player.peerId)?.open) return;
+      G.online.sendEventToGuest(player.peerId, forGuest(player));
+    });
+  }
+
   function triggerPlayerFx(playerId, type, durationMs = 1500) {
+    broadcastGameEvent({ kind: 'player-fx', playerId, type, durationMs });
     const token = runtime.gameToken;
     runtime.playerFx[playerId] = type;
     if (runtime.state) renderAll();
@@ -70,18 +81,23 @@
   }
 
   function animateCardTransfer(typeId, fromPlayerId, toPlayerId) {
-    const from = fromPlayerId === 0
-      ? $('player-avatar')
-      : document.querySelector(`.bot-seat[data-bot-id="${fromPlayerId}"] .bot-avatar`);
-    const to = toPlayerId === 0
-      ? $('player-avatar')
-      : document.querySelector(`.bot-seat[data-bot-id="${toPlayerId}"] .bot-avatar`);
+    broadcastGameEvent(
+      { kind: 'card-transfer', typeId, fromPlayerId, toPlayerId },
+      (player) => ({
+        kind: 'card-transfer',
+        typeId: player.id === fromPlayerId || player.id === toPlayerId ? typeId : null,
+        fromPlayerId,
+        toPlayerId,
+      })
+    );
+    const from = seatEl(fromPlayerId);
+    const to = seatEl(toPlayerId);
     if (!from || !to) return Promise.resolve();
 
     const start = from.getBoundingClientRect();
     const end = to.getBoundingClientRect();
     const card = document.createElement('img');
-    const reveal = fromPlayerId === 0 || toPlayerId === 0;
+    const reveal = fromPlayerId === localPlayerId() || toPlayerId === localPlayerId();
     card.src = assetUrl(reveal ? ASSETS.cards[typeId] : ASSETS.cardBack);
     card.alt = reveal ? (CARD_TYPES[typeId]?.name || 'Kartu') : 'Kartu tertutup';
     card.draggable = false;
@@ -106,17 +122,20 @@
   }
 
   function animateCardDraw(typeId, playerId) {
+    broadcastGameEvent(
+      { kind: 'card-draw', typeId, playerId },
+      (guest) => ({ kind: 'card-draw', typeId: guest.id === playerId ? typeId : null, playerId })
+    );
     const deck = $('deck-draw-btn');
-    const target = playerId === 0
-      ? $('player-avatar')
-      : document.querySelector(`.bot-seat[data-bot-id="${playerId}"] .bot-avatar`);
+    const target = seatEl(playerId);
     if (!deck || !target) return Promise.resolve();
 
     const start = deck.getBoundingClientRect();
     const end = target.getBoundingClientRect();
     const card = document.createElement('img');
-    card.src = assetUrl(playerId === 0 ? ASSETS.cards[typeId] : ASSETS.cardBack);
-    card.alt = playerId === 0 ? (CARD_TYPES[typeId]?.name || 'Kartu') : 'Kartu tertutup';
+    const reveal = playerId === localPlayerId();
+    card.src = assetUrl(reveal ? ASSETS.cards[typeId] : ASSETS.cardBack);
+    card.alt = reveal ? (CARD_TYPES[typeId]?.name || 'Kartu') : 'Kartu tertutup';
     card.draggable = false;
     Object.assign(card.style, {
       position: 'fixed', zIndex: '120', left: `${start.left + start.width / 2 - 24}px`,
@@ -784,7 +803,7 @@
   const fxMeta = (type) => FX_META[type] || FX_META.COMBO;
 
   function seatEl(playerId) {
-    return playerId === 0
+    return playerId === localPlayerId()
       ? $('player-avatar')
       : document.querySelector(`.bot-seat[data-bot-id="${playerId}"] .bot-avatar`);
   }
@@ -812,6 +831,7 @@
   }
 
   async function animateCardPlay(types, actorId) {
+    broadcastGameEvent({ kind: 'card-play', types, actorId });
     const token = runtime.gameToken;
     const fromEl = seatEl(actorId);
     const pile = $('discard-pile');
@@ -886,10 +906,16 @@
   }
 
   function cardFx(type, ctx = {}) {
+    broadcastGameEvent({
+      kind: 'card-fx',
+      type,
+      actorId: ctx.actorId ?? null,
+      targetId: ctx.targetId ?? null,
+    });
     const meta = fxMeta(type);
     const svgMarkup = FX_SVGS[type] || FX_SVGS.COMBO;
-    const isTargetingOpponent = ctx.targetId != null && ctx.targetId !== 0;
-    const hitHumanScreen = ctx.targetId === 0 || (type === 'KERNEL_PANIC' && ctx.actorId === 0);
+    const isTargetingOpponent = ctx.targetId != null && ctx.targetId !== localPlayerId();
+    const hitHumanScreen = ctx.targetId === localPlayerId() || (type === 'KERNEL_PANIC' && ctx.actorId === localPlayerId());
 
     if (isTargetingOpponent) {
       const targetEl = seatEl(ctx.targetId);

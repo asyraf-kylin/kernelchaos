@@ -1556,6 +1556,31 @@
     onStartHost: () => { startOnlineHostGame(); },
     onStartGuest: (payload) => { applyGuestStart(payload); },
     onState: (state) => { applySyncedState(state); },
+    onEvent: (event) => {
+      if (runtime.mode !== 'online-guest' || !event || typeof event !== 'object') return;
+      if (event.kind === 'card-play' && Array.isArray(event.types) &&
+          event.types.every((type) => CARD_TYPES[type]) && Number.isInteger(event.actorId)) {
+        run(() => G.animateCardPlay(event.types, event.actorId));
+        return;
+      }
+      if (event.kind === 'card-draw' && Number.isInteger(event.playerId) &&
+          (event.typeId == null || CARD_TYPES[event.typeId])) {
+        run(() => G.animateCardDraw(event.typeId, event.playerId));
+        return;
+      }
+      if (event.kind === 'card-transfer' && Number.isInteger(event.fromPlayerId) &&
+          Number.isInteger(event.toPlayerId) && (event.typeId == null || CARD_TYPES[event.typeId])) {
+        run(() => G.animateCardTransfer(event.typeId, event.fromPlayerId, event.toPlayerId));
+        return;
+      }
+      if (event.kind === 'card-fx' && typeof event.type === 'string') {
+        run(() => G.cardFx(event.type, { actorId: event.actorId, targetId: event.targetId }));
+        return;
+      }
+      if (event.kind === 'player-fx' && Number.isInteger(event.playerId) && typeof event.type === 'string') {
+        G.triggerPlayerFx(event.playerId, event.type, Number(event.durationMs) || 1500);
+      }
+    },
     onIntent: (peerId, intent) => { run(() => handleHostIntent(peerId, intent)); },
     onRequest: (data) => { run(() => handleGuestRequest(data)); },
     onResponse: (peerId, data) => { handleHostResponse(peerId, data); },
