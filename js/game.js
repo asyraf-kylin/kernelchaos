@@ -516,6 +516,7 @@
       return;
     }
 
+    player.panicPending = true;
     triggerPlayerFx(player.id, 'panic', null);
     G.cardFx('KERNEL_PANIC', { actorId: player.id }).catch(() => {});
     await delay(450);
@@ -537,9 +538,10 @@
     }
 
     if (!shouldDefuse || !defuseCard) {
-      G.clearPlayerFx(player.id);
+      player.panicPending = false;
       player.alive = false;
       state.discard.push(drawn);
+      G.clearPlayerFx(player.id);
       renderAll();
 
       if (player.id === localPlayerId()) {
@@ -563,6 +565,7 @@
     renderAll();
     await G.animateCardPlay(['DEFUSE'], player.id);
     state.discard.push(defuseCard);
+    player.panicPending = false;
     triggerPlayerFx(player.id, 'defuse', 1500);
     renderAll();
     G.cardFx('DEFUSE', { actorId: player.id }).catch(() => {});
@@ -1111,6 +1114,7 @@
         alive: !!p.alive,
         hand: p.id === playerId ? p.hand.map(c => ({ uid: c.uid, type: c.type })) : p.hand.map(() => ({ uid: -1, type: 'BACK' })),
         handCount: p.hand.length,
+        panicPending: !!p.panicPending,
         knownTop: p.id === playerId ? p.knownTop : null,
         knownTop3: p.id === playerId ? (p.knownTop3 ? [...p.knownTop3] : null) : null,
       })),

@@ -43,6 +43,7 @@
 
   function getAvatarFxClass(player, isTurn) {
     if (!player.alive) return 'fx-dead';
+    if (player.panicPending || runtime.playerFx[player.id] === 'panic') return 'fx-panic';
     const fx = runtime.playerFx[player.id];
     if (fx) return `fx-${fx}`;
     if (isTurn) return 'fx-turn';
@@ -51,8 +52,10 @@
 
   function getFxStatusMeta(player, isTurn) {
     if (!player.alive) return { text: 'TERELIMINASI', color: 'text-rose-600' };
+    if (player.panicPending || runtime.playerFx[player.id] === 'panic') {
+      return { text: 'KERNEL PANIC!', color: 'text-rose-600 font-extrabold' };
+    }
     const fx = runtime.playerFx[player.id];
-    if (fx === 'panic') return { text: 'KERNEL PANIC!', color: 'text-rose-600 font-extrabold' };
     if (fx === 'favor') return { text: 'MINTA / TARGET', color: 'text-amber-600 font-extrabold' };
     if (fx === 'defuse') return { text: 'PATCHED!', color: 'text-emerald-600 font-extrabold' };
     if (fx === 'nope') return { text: 'FIREWALL!', color: 'text-violet-600 font-extrabold' };
@@ -268,7 +271,7 @@
     const key = JSON.stringify({
       current: state.players[state.currentPlayerIdx]?.id,
       gameOver: state.gameOver,
-      bots: bots.map((bot) => [bot.id, bot.name, bot.alive, bot.hand.length, bot.avatarUrl || '', runtime.playerFx[bot.id] || '']),
+      bots: bots.map((bot) => [bot.id, bot.name, bot.alive, bot.hand.length, bot.avatarUrl || '', !!bot.panicPending, runtime.playerFx[bot.id] || '']),
     });
     if (key === botsRenderKey) return;
     botsRenderKey = key;
@@ -276,13 +279,14 @@
 
     bots.forEach((bot) => {
       const isTurn = state.players[state.currentPlayerIdx].id === bot.id && !state.gameOver;
+      const isPanicking = bot.alive && (bot.panicPending || runtime.playerFx[bot.id] === 'panic');
       const fxClass = getAvatarFxClass(bot, isTurn);
       const status = getFxStatusMeta(bot, isTurn);
 
       const seat = document.createElement('div');
       seat.className = [
         'bot-seat',
-        isTurn && bot.alive ? 'is-active' : '',
+        isTurn && bot.alive && !isPanicking ? 'is-active' : '',
         !bot.alive ? 'is-dead' : '',
       ].join(' ');
       seat.dataset.botId = String(bot.id);
@@ -500,7 +504,7 @@
     if (nameEl) nameEl.textContent = (player.name || 'KAMU').toUpperCase();
 
     const spectating = !player.alive && !state.gameOver;
-    const isPanicking = player.alive && runtime.playerFx[player.id] === 'panic';
+    const isPanicking = player.alive && (player.panicPending || runtime.playerFx[player.id] === 'panic');
     $('player-status-badge').textContent = player.alive ? (isPanicking ? 'KERNEL PANIC!' : 'ONLINE') : (spectating ? 'SPECTATOR' : 'ELIMINASI');
     $('player-status-badge').className = player.alive
       ? (isPanicking ? 'font-bold text-rose-400' : 'font-bold text-emerald-400')
