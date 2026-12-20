@@ -88,7 +88,7 @@
     $('ai-settings-screen').classList.toggle('hidden', name !== 'ai');
     $('online-screen')?.classList.toggle('hidden', name !== 'online');
     $('game-screen').classList.toggle('hidden', name !== 'game');
-    $('main-header').classList.toggle('hidden', name === 'game');
+    $('main-header').classList.toggle('hidden', name !== 'ai' && name !== 'online');
     document.body.classList.toggle('in-game', name === 'game');
     if (name !== 'game') hideSpectatorBar();
     if (G.Audio) G.Audio.play(name === 'game' ? 'game' : 'lobby');
@@ -1122,17 +1122,39 @@
     };
   }
 
+  const lastBroadcastStateByPeer = new Map();
+  let broadcastStateTimer = null;
+
   function broadcastState() {
     if (!isOnline() || !isHost() || !runtime.state) return;
     const net = G.online?.NET;
     if (!net) return;
+    const activePeers = new Set();
     net.players.filter(p => !p.isHost).forEach(p => {
-      G.online.sendStateToGuest(p.peerId, sanitizeStateForPlayer(p.id));
+      const conn = net.hostConns.get(p.peerId);
+      if (!conn?.open) return;
+      activePeers.add(p.peerId);
+      const state = sanitizeStateForPlayer(p.id);
+      const serialized = JSON.stringify(state);
+      if (lastBroadcastStateByPeer.get(p.peerId) === serialized) return;
+      lastBroadcastStateByPeer.set(p.peerId, serialized);
+      G.online.sendStateToGuest(p.peerId, state);
+    });
+    lastBroadcastStateByPeer.forEach((_, peerId) => {
+      if (!activePeers.has(peerId)) lastBroadcastStateByPeer.delete(peerId);
     });
   }
 
+  function scheduleBroadcastState() {
+    if (broadcastStateTimer !== null) return;
+    broadcastStateTimer = setTimeout(() => {
+      broadcastStateTimer = null;
+      broadcastState();
+    }, 50);
+  }
+
   G.afterRender = function() {
-    if (isOnline() && isHost()) broadcastState();
+    if (isOnline() && isHost()) scheduleBroadcastState();
   };
 
   function buildOnlineDeck(playerCount) {
@@ -1202,9 +1224,13 @@
     };
     runtime.net = { roomCode: net.roomCode, players: net.players };
 
+    if (broadcastStateTimer !== null) {
+      clearTimeout(broadcastStateTimer);
+      broadcastStateTimer = null;
+    }
+    lastBroadcastStateByPeer.clear();
     renderAll();
     G.online.setStatus('Game dimulai.');
-    broadcastState();
     maybeRunBotOrAiAfterTurnStart();
   }
 

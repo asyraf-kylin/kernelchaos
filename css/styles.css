@@ -22,6 +22,10 @@ body.in-game {
   overflow: hidden;
 }
 
+#main-header {
+  padding: 24px clamp(16px, 4vw, 48px) 0;
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
