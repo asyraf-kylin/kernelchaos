@@ -184,6 +184,32 @@
     return img;
   }
 
+  function renderRulesCards() {
+    const list = $('rules-card-list');
+    if (!list) return;
+    list.replaceChildren();
+
+    Object.entries(CARD_TYPES).forEach(([typeId, meta]) => {
+      const card = document.createElement('article');
+      card.className = 'rounded-xl border border-slate-700 bg-slate-950/60 p-2.5 sm:p-3';
+
+      const imageWrap = document.createElement('div');
+      imageWrap.className = 'mx-auto w-full max-w-[150px]';
+      imageWrap.appendChild(createCardFace(typeId, 'rounded-lg drop-shadow-lg'));
+
+      const title = document.createElement('h5');
+      title.className = 'mt-2 text-[11px] sm:text-xs font-bold text-white leading-snug';
+      title.textContent = meta.name;
+
+      const description = document.createElement('p');
+      description.className = 'mt-1 text-[10px] sm:text-[11px] text-slate-400 leading-relaxed';
+      description.textContent = meta.desc;
+
+      card.append(imageWrap, title, description);
+      list.appendChild(card);
+    });
+  }
+
   function setupDeckArt() {
     const img = $('deck-back-img');
     img.onerror = () => {
@@ -585,11 +611,11 @@
 
       useBtn.disabled = !hasDefuse;
       if (hasDefuse) {
-        useBtn.textContent = 'Gunakan DEBUG / PATCH';
-        descEl.innerHTML = 'Kamu punya <strong>10 detik</strong> untuk memakai kartu <strong>DEBUG / PATCH</strong>!';
+        useBtn.textContent = 'Gunakan PATCH';
+        descEl.innerHTML = 'Kamu punya <strong>10 detik</strong> untuk memakai kartu <strong>PATCH</strong>!';
       } else {
-        useBtn.textContent = 'Tidak Punya DEBUG / PATCH';
-        descEl.innerHTML = 'Kamu tidak punya kartu <strong>DEBUG / PATCH</strong>!';
+        useBtn.textContent = 'Tidak Punya PATCH';
+        descEl.innerHTML = 'Kamu tidak punya kartu <strong>PATCH</strong>!';
       }
 
       const totalMs = 10000;
@@ -1141,6 +1167,7 @@
   G.triggerPlayerFx = triggerPlayerFx;
   G.clearPlayerFx = clearPlayerFx;
   G.createCardFace = createCardFace;
+  G.renderRulesCards = renderRulesCards;
   G.setupDeckArt = setupDeckArt;
   G.clearNopeTimer = clearNopeTimer;
   G.clearKpTimer = clearKpTimer;
@@ -1155,4 +1182,5 @@
   G.chooseTargetModal = chooseTargetModal;
   G.askHumanToGiveFavorCard = askHumanToGiveFavorCard;
   G.askHumanNope = askHumanNope;
+  renderRulesCards();
 })();

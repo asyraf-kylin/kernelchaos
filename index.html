@@ -286,14 +286,14 @@
       <div id="kp-card-preview" class="w-28 mx-auto mb-3"></div>
       <h3 class="text-xl font-black text-white">Sistem Terancam Meledak!</h3>
       <p id="kp-countdown-desc" class="text-xs text-slate-300 mt-1 mb-4">
-        Gunakan kartu <strong>DEBUG / PATCH</strong> sebelum waktu habis!
+        Gunakan kartu <strong>PATCH</strong> sebelum waktu habis!
       </p>
       <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mb-5">
         <div id="kp-countdown-bar" class="h-full bg-rose-500 transition-all duration-100" style="width: 100%"></div>
       </div>
       <div class="flex flex-col gap-2.5">
         <button id="btn-use-defuse" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-emerald-500/20 disabled:bg-slate-800 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed">
-          Gunakan DEBUG / PATCH
+          Gunakan PATCH
         </button>
         <button id="btn-accept-panic" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 font-bold text-xs border border-slate-700 transition">
           Pasrah (Meledak)
@@ -399,23 +399,23 @@
 
   <!-- MODAL: ATURAN / HELP -->
   <div id="modal-rules" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl max-h-[85vh] overflow-y-auto animate-slide-up">
+    <div class="w-full max-w-4xl bg-slate-900 border border-slate-700 rounded-2xl p-4 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto animate-slide-up">
       <div class="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
         <h3 class="text-lg font-bold text-white font-mono">// Help / Aturan</h3>
         <button id="btn-close-rules" class="text-slate-400 hover:text-white text-sm font-mono">[X]</button>
       </div>
-      <ul class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
-        <li><strong class="text-cyan-300">Cara main:</strong> Seret kartu ke area tengah untuk memainkannya. Seret kartu ke AI untuk menargetkan (FAVOR / kombo). Klik dek untuk mengambil kartu.</li>
-        <li><strong class="text-rose-400">KERNEL PANIC:</strong> Kalau ditarik, kamu punya 10 detik pakai DEBUG/PATCH. Jika tidak, kamu kalah.</li>
-        <li><strong class="text-emerald-400">DEBUG / PATCH:</strong> Menyelamatkan dari Kernel Panic, lalu kamu selipkan Kernel Panic kembali ke dek.</li>
-        <li><strong class="text-sky-400">SKIP:</strong> Akhiri 1 giliran tanpa menarik kartu.</li>
-        <li><strong class="text-amber-400">ATTACK:</strong> Akhiri giliranmu; lawan berikutnya ambil 2 giliran (bisa menumpuk).</li>
-        <li><strong class="text-violet-400">PEEK:</strong> Lihat 3 kartu teratas dek secara rahasia.</li>
-        <li><strong class="text-indigo-400">SHUFFLE:</strong> Kocok ulang dek.</li>
-        <li><strong class="text-teal-400">FAVOR:</strong> Pilih/seret ke lawan. Lawan memilih sendiri 1 kartu untuk diberikan kepadamu.</li>
-        <li><strong class="text-violet-300">NOPE:</strong> Batalkan kartu aksi (bisa di-Nope balik, termasuk bukan di giliranmu).</li>
-        <li><strong class="text-slate-200">Kombo 2 kembar (Bug / Cookie / Phishing / Spam):</strong> Seret salah satunya ke AI target, atau pilih 2 kartu kembar lalu pilih target. Tangan target muncul tertutup dan kamu memilih 1 kartunya.</li>
-      </ul>
+      <div class="grid gap-3 sm:grid-cols-2 mb-5">
+        <div class="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-3.5">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-300">Cara main</h4>
+          <p class="mt-1.5 text-xs text-slate-300 leading-relaxed">Mainkan kartu dengan menyeretnya ke area tengah. Untuk kartu yang meminta target, seret ke pemain atau pilih target dari daftar. Klik dek untuk menarik kartu; jika masih ada giliran tersisa, lanjutkan giliranmu.</p>
+        </div>
+        <div class="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300">Kombo</h4>
+          <p class="mt-1.5 text-xs text-slate-300 leading-relaxed">Pasangkan 2 kartu BUG, COOKIE, PHISHING, atau SPAM yang sama untuk mencuri 1 kartu acak dari lawan. Pilih target, lalu pilih kartu tertutup.</p>
+        </div>
+      </div>
+      <h4 class="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Kartu dan efeknya</h4>
+      <div id="rules-card-list" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"></div>
       <a href="Panduan%20Kernel%20Chaos.pdf" download class="mt-5 block w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/30 text-rose-200 text-center text-sm font-semibold transition">Unduh panduan lengkap (PDF)</a>
       <div class="mt-5">
         <button id="btn-close-rules-2" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition">Mengerti</button>
