@@ -1,6 +1,7 @@
 (() => {
   const G = window.Game;
   const { $, runtime } = G;
+  const CONNECTION_TIMEOUT_MS = 20000;
 
   const NET = {
     peer: null,
@@ -292,20 +293,38 @@
       const peer = new window.Peer(undefined, { debug: 0 });
       NET.peer = peer;
       let opened = false;
+      let settled = false;
+      let connectionTimeout = null;
+      const failJoin = (message) => {
+        if (settled) return;
+        settled = true;
+        if (connectionTimeout) clearTimeout(connectionTimeout);
+        resetRoomState();
+        setStatus(message, true);
+        G.showScreen && G.showScreen('online');
+        reject(new Error(message));
+      };
       peer.on('open', (id) => {
         NET.myPeerId = id;
         const conn = peer.connect(roomPeerId(code), { reliable: true });
         NET.conn = conn;
         conn.on('open', () => {
+          if (connectionTimeout) clearTimeout(connectionTimeout);
           opened = true;
           const me = myProfile();
           send(conn, { type: 'lobby:join', name: me.name, avatarUrl: me.avatarUrl });
           setStatus('Terhubung. Mengirim data pemain...');
+          settled = true;
           resolve();
         });
         conn.on('data', handleGuestMessage);
         conn.on('close', () => {
+          if (connectionTimeout) clearTimeout(connectionTimeout);
           if (NET.mode !== 'online') return;
+          if (!opened) {
+            failJoin('Koneksi ke host tidak terbentuk. Jaringan mungkin memblokir WebRTC; coba jaringan lain atau koneksi TURN.');
+            return;
+          }
           NET.mode = 'local';
           setStatus('Koneksi ke host terputus. Kamu dikembalikan ke lobby.', true);
           if (G.runtime) {
@@ -318,14 +337,24 @@
           resetRoomState();
           G.showScreen && G.showScreen('online');
         });
-        conn.on('error', (err) => { console.error(err); setStatus('Gagal konek ke host.', true); });
+        conn.on('error', (err) => {
+          console.error(err);
+          if (!opened) failJoin(err?.type === 'peer-unavailable'
+            ? 'Room tidak ditemukan atau host sedang offline.'
+            : 'Koneksi WebRTC ke host gagal. Coba jaringan lain atau koneksi TURN.');
+        });
+        connectionTimeout = setTimeout(() => {
+          if (!opened) {
+            failJoin('Koneksi ke host timeout. Jaringan mungkin memblokir WebRTC; coba jaringan lain atau koneksi TURN.');
+          }
+        }, CONNECTION_TIMEOUT_MS);
       });
       peer.on('error', (err) => {
         console.error(err);
         if (!opened) {
-          setStatus('Room tidak ditemukan / peer error. Pastikan kode benar.', true);
-          resetRoomState();
-          reject(err);
+          failJoin(err?.type === 'peer-unavailable'
+            ? 'Room tidak ditemukan atau host sedang offline.'
+            : 'Koneksi signaling gagal. Periksa jaringan dan coba lagi.');
         }
       });
       peer.on('disconnected', () => { try { peer.reconnect(); } catch (_) {} });
