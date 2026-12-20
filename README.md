@@ -1,71 +1,120 @@
 # Kernel Chaos
 
-Kernel Chaos adalah game kartu bertema sistem operasi yang bisa dimainkan di browser, melawan AI atau bersama teman secara online.
+Kernel Chaos adalah game kartu bertema sistem operasi untuk browser. Pemain dapat melawan AI atau bermain bersama 1–3 teman melalui koneksi peer-to-peer.
 
-## Fitur
+## Fitur utama
 
-- **Vs AI:** main sendiri dengan jumlah lawan AI yang bisa diatur.
-- **Multiplayer online 2–4 pemain:** host membuat room, pemain lain bergabung dengan kode.
-- **Host-authoritative:** host menjalankan logika game dan membagikan state yang sudah difilter; guest hanya menerima isi tangannya sendiri.
-- **Kartu aksi:** Skip, Attack, Peek, Shuffle, Favor, Nope, serta kombo Bug, Cookie, Phishing, dan Spam.
-- **Profil dan tampilan:** nama pemain, avatar, efek kartu, dan audio.
+- Mode **Vs AI** dengan 1–3 lawan.
+- Multiplayer **2–4 pemain** dengan kode room.
+- Mode host-authoritative: logika permainan berjalan di browser host.
+- Kartu aksi, kombinasi dua kartu, Firewall (**NOPE**), dan intro cerita.
+- Profil pemain, avatar lokal, efek kartu, serta musik dan efek suara.
+- Tidak memerlukan backend, npm, atau proses build.
 
-## Menjalankan secara lokal
+## Persyaratan
 
-Tidak diperlukan Node.js, npm, atau proses build. Jalankan server web statis dari direktori proyek:
+- Browser modern yang mendukung WebRTC.
+- Server web statis untuk menjalankan proyek.
+- Koneksi internet untuk memuat Tailwind CSS, PeerJS, dan font Google melalui CDN.
+
+## Menjalankan proyek
+
+Tidak ada tahap instalasi atau build. Dari direktori proyek, jalankan salah satu server web statis:
+
+### Python 3
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Buka <http://localhost:8000> di browser. Koneksi internet diperlukan untuk memuat PeerJS, Tailwind CSS, dan font dari CDN.
+### PHP
 
-## Bermain online
+```bash
+php -S 127.0.0.1:8000
+```
 
-1. Buka game di dua hingga empat browser/perangkat. Untuk perangkat lain, deploy ke hosting statis dengan HTTPS.
-2. Masukkan nama pemain.
-3. Host pilih **Multiplayer → Buat Room**, lalu bagikan kode room.
-4. Pemain lain masukkan kode dan pilih **Join**.
-5. Setelah semua bergabung, host pilih **Mulai Game**.
+Buka <http://localhost:8000> di browser.
 
-Mode online memakai PeerJS dan WebRTC peer-to-peer. Tidak ada backend game khusus di proyek ini. PeerJS membantu proses signaling; setelah terhubung, data game dikirim antar-browser. Host perlu tetap membuka tab selama permainan. Firewall atau NAT tertentu dapat menghalangi koneksi.
+> Disarankan membuka melalui server web, bukan langsung dengan `file://`, agar semua aset dan modul dimuat dengan konsisten.
 
-Pada mode online, prompt **NOPE** diberikan kepada pemain yang memenuhi syarat selama jendela respons singkat. Pemilihan kartu pada kombo remote dilakukan otomatis secara acak.
+## Cara bermain
+
+### Vs AI
+
+1. Isi nama dan, jika perlu, pilih foto profil.
+2. Pilih **Vs AI**.
+3. Pilih jumlah lawan: 1, 2, atau 3.
+4. Pilih **Mulai**.
+
+### Multiplayer
+
+1. Buka lobby dan pilih **Multiplayer**.
+2. Isi nama pemain.
+3. Salah satu pemain memilih **Buat Room** sebagai host.
+4. Bagikan kode room kepada 1–3 pemain lain.
+5. Pemain lain memilih **Join**, memasukkan kode, lalu menekan **Join**.
+6. Host menekan **Mulai Game** setelah minimal 2 pemain bergabung.
+
+Mode multiplayer menggunakan PeerJS dan WebRTC DataChannel. Tidak ada server game khusus dalam proyek ini; tab browser host harus tetap terbuka selama permainan.
+
+Untuk mencoba permainan lintas perangkat atau jaringan, gunakan hosting statis dengan HTTPS. Firewall, NAT, atau konfigurasi jaringan tertentu dapat mengganggu koneksi peer-to-peer.
+
+## Kartu dan aturan
+
+- **Kernel Panic:** kartu bahaya yang menyebabkan pemain kalah bila tidak memiliki Patch pada waktu yang tepat.
+- **Patch:** menyelamatkan pemain dari Kernel Panic.
+- **CONTINUE / DDOS / GIT LOG / REHASH / PULL REQUEST:** kartu aksi yang mengubah giliran, melihat kartu, mengocok dek, atau mengambil kartu dari lawan.
+- **FIREWALL:** membatalkan aksi yang sedang berjalan dan dapat dibalas oleh Firewall lain.
+- **BUG, COOKIE, PHISHING, SPAM:** kartu kombo yang dapat digunakan berpasangan untuk mencuri kartu acak dari lawan.
+
+Aturan lengkap tersedia di [Panduan Kernel Chaos.pdf](Panduan%20Kernel%20Chaos.pdf).
 
 ## Teknologi
 
-- HTML, CSS, dan JavaScript tanpa bundler.
-- Tailwind CSS dan PeerJS dimuat melalui CDN.
-- WebRTC DataChannel untuk komunikasi multiplayer.
+- HTML5
+- CSS dan Tailwind CSS melalui CDN
+- JavaScript vanilla tanpa bundler
+- PeerJS dan WebRTC DataChannel
+- Web Audio API untuk efek suara
 
 ## Struktur proyek
 
 ```text
 .
 ├── assets/
-│   ├── audio/
-│   ├── cards/
-│   ├── story/
-│   └── ui/
+│   ├── audio/       # Musik lobby dan permainan
+│   ├── cards/       # Gambar kartu
+│   ├── story/       # Aset intro cerita
+│   └── ui/          # Logo, ikon, avatar, dan hasil pertandingan
 ├── css/
 │   └── styles.css
 ├── js/
-│   ├── constants.js
-│   ├── game.js
-│   ├── online.js
+│   ├── constants.js     # Konfigurasi kartu, aset, dan profil AI
+│   ├── game.js          # Aturan dan alur permainan
+│   ├── online.js        # Room dan koneksi PeerJS
 │   ├── tailwind-config.js
-│   └── ui.js
+│   └── ui.js            # Tampilan dan animasi
 ├── index.html
+├── PANDUAN_KUSTOMISASI.md
+├── PANDUAN_ASSET_STORY_AUDIO.md
 └── README.md
 ```
 
 ## Kustomisasi
 
-- Profil dan avatar AI: lihat bagian `BOT_PROFILES` di [`js/constants.js`](js/constants.js).
-- Panduan kustomisasi: [`PANDUAN_KUSTOMISASI.md`](PANDUAN_KUSTOMISASI.md).
-- Panduan aset audio dan story: [`PANDUAN_ASSET_STORY_AUDIO.md`](PANDUAN_ASSET_STORY_AUDIO.md).
-- Aturan lengkap: [`Panduan Kernel Chaos.pdf`](Panduan%20Kernel%20Chaos.pdf).
+- Profil dan avatar AI dapat diubah pada `G.BOT_PROFILES` di [js/constants.js](js/constants.js).
+- Daftar aset kartu, UI, dan audio dapat diubah pada `G.ASSETS` di [js/constants.js](js/constants.js).
+- Instruksi lengkap tersedia di [PANDUAN_KUSTOMISASI.md](PANDUAN_KUSTOMISASI.md).
+- Spesifikasi aset cerita dan audio tersedia di [PANDUAN_ASSET_STORY_AUDIO.md](PANDUAN_ASSET_STORY_AUDIO.md).
 
-## Pengujian
+## Pengujian manual
 
-Belum ada skrip build atau test otomatis. Uji mode lokal dan multiplayer langsung di browser; untuk pengujian online lintas perangkat, gunakan HTTPS dan coba jaringan yang berbeda.
+Belum ada skrip build atau test otomatis. Periksa perubahan paling sedikit pada alur berikut:
+
+1. Lobby dan penyimpanan nama/avatar.
+2. Mode Vs AI dengan 1–3 lawan.
+3. Pembuatan room, bergabung dengan kode, dan memulai permainan.
+4. Giliran, aksi kartu, FIREWALL, kombo, dan kondisi menang/kalah.
+5. Pemutusan koneksi guest serta keluarnya pemain dari room.
+
+Untuk pengujian multiplayer lintas perangkat, gunakan HTTPS dan beberapa jaringan yang berbeda.
