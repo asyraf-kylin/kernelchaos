@@ -186,14 +186,42 @@
 
   <!-- GAME -->
   <main id="game-screen" class="hidden w-full flex flex-col px-3 sm:px-6">
-    <!-- Tombol aturan + audio -->
-    <div class="flex items-center justify-end gap-3 z-20">
-      <button id="btn-audio-toggle" title="Audio" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold text-slate-100 flex items-center justify-center transition backdrop-blur" aria-pressed="false">
-        <img id="audio-toggle-icon" src="assets/ui/icon-audio-off.svg" alt="Audio mati" class="w-4 h-4" draggable="false" />
-      </button>
-      <button id="btn-rules-game" title="Help / Aturan" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold font-mono text-slate-100 flex items-center justify-center transition backdrop-blur">
-        ?
-      </button>
+    <!-- Bar Atas: Banner Environment + Tombol Aturan & Audio -->
+    <div class="flex items-start justify-between gap-3 z-20">
+      <div class="w-20 hidden sm:block"></div>
+
+      <!-- SYSTEM ENVIRONMENT HUD -->
+      <div id="env-banner" class="env-banner flex-1 max-w-md mx-auto rounded-2xl bg-slate-900/90 border border-slate-700 px-3.5 py-2 shadow-lg backdrop-blur-md transition-all">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="env-dot" class="w-2 h-2 rounded-full bg-cyan-400 shrink-0 animate-pulse"></span>
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 shrink-0">SYS_ENV</span>
+            <span id="env-name" class="text-xs sm:text-sm font-black font-mono text-cyan-300 truncate">ROUND ROBIN</span>
+          </div>
+          <span id="env-turns-left" class="px-2 py-0.5 rounded-full bg-slate-950/90 border border-slate-700 text-[10px] font-mono font-bold text-slate-200 shrink-0">8 turn</span>
+        </div>
+        <p id="env-desc" class="text-[10px] sm:text-[11px] text-slate-300 mt-0.5 leading-snug truncate">Batas waktu 5 detik per giliran.</p>
+
+        <!-- Timer Bar khusus Round Robin -->
+        <div id="rr-timer-wrap" class="hidden mt-1.5">
+          <div class="flex items-center justify-between text-[10px] font-mono font-bold text-amber-300 mb-0.5">
+            <span>TIME QUANTUM</span>
+            <span id="rr-timer-text">5.0s</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="rr-timer-bar" class="h-full bg-amber-400 transition-all duration-100" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 sm:gap-3 shrink-0">
+        <button id="btn-audio-toggle" title="Audio" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold text-slate-100 flex items-center justify-center transition backdrop-blur" aria-pressed="false">
+          <img id="audio-toggle-icon" src="assets/ui/icon-audio-off.svg" alt="Audio mati" class="w-4 h-4" draggable="false" />
+        </button>
+        <button id="btn-rules-game" title="Help / Aturan" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold font-mono text-slate-100 flex items-center justify-center transition backdrop-blur">
+          ?
+        </button>
+      </div>
     </div>
 
     <!-- Tengah Meja -->
@@ -264,6 +292,15 @@
         <span class="text-3xl sm:text-5xl font-black tracking-tight text-cyan-300 uppercase drop-shadow-[0_4px_14px_rgba(0,0,0,0.8)]" style="-webkit-text-stroke: 1px #0f172a;">
           GILIRAN KAMU!
         </span>
+      </div>
+    </div>
+
+    <!-- Alert Pergantian Environment -->
+    <div id="env-alert-banner" class="hidden fixed inset-x-0 top-24 z-40 pointer-events-none flex justify-center px-4">
+      <div class="bg-slate-950/95 border-2 border-cyan-400/60 rounded-2xl px-6 py-3 shadow-2xl text-center backdrop-blur-md">
+        <div class="text-[10px] font-mono uppercase tracking-widest text-slate-400">SYSTEM ENVIRONMENT SHIFT</div>
+        <div id="env-alert-title" class="text-xl sm:text-2xl font-black font-mono text-cyan-300 mt-0.5">ROUND ROBIN</div>
+        <div id="env-alert-desc" class="text-xs text-slate-300 mt-0.5">Batas waktu 5 detik per giliran.</div>
       </div>
     </div>
 
@@ -414,6 +451,8 @@
           <p class="mt-1.5 text-xs text-slate-300 leading-relaxed">Pasangkan 2 kartu BUG, COOKIE, PHISHING, atau SPAM yang sama untuk mencuri 1 kartu acak dari lawan. Pilih target, lalu pilih kartu tertutup.</p>
         </div>
       </div>
+      <h4 class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">System Environments (Berganti tiap 8 turn)</h4>
+      <div id="rules-env-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-5"></div>
       <h4 class="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Kartu dan efeknya</h4>
       <div id="rules-card-list" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"></div>
       <a href="Panduan%20Kernel%20Chaos.pdf" download class="mt-5 block w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/30 text-rose-200 text-center text-sm font-semibold transition">Unduh panduan lengkap (PDF)</a>

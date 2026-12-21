@@ -5,7 +5,7 @@ window.Game = window.Game || {};
 
   G.ASSET_BASE = 'assets/';
 
-G.ASSETS = {
+  G.ASSETS = {
     cardBack: 'cards/back.png',
     cards: {
       KERNEL_PANIC: 'cards/kernel_panic.png',
@@ -32,7 +32,6 @@ G.ASSETS = {
       audioOff: 'ui/icon-audio-off.svg',
     },
     audio: {
-      // Letakkan file musik lokal di assets/audio/ (lihat PANDUAN_ASSET_STORY_AUDIO.md)
       lobby: 'audio/lobby.mp3',
       game: 'audio/game.mp3',
     },
@@ -46,32 +45,62 @@ G.ASSETS = {
     PEEK: { name: 'GIT LOG', desc: 'Lihat 3 kartu teratas dek secara rahasia, lalu kembalikan dengan urutan yang sama.', category: 'action' },
     SHUFFLE: { name: 'REHASH', desc: 'Kocok ulang seluruh dek.', category: 'action' },
     FAVOR: { name: 'PULL REQUEST', desc: 'Pilih 1 lawan. Lawan memilih 1 kartu dari tangannya untuk diberikan kepadamu.', category: 'action' },
-        SUDO: { name: 'SUDO', desc: 'Pilih 1 lawan dan ambil 1 kartu pilihannya secara paksa. Kebal terhadap Firewall.', category: 'action'},
-    FORK_BOMB: { name: 'FORK BOMB', desc: 'Lawan berikutnya wajib menarik 2 kartu tanpa bisa memainkan kartu Action.', category: 'action'},
-    GARBAGE: { name: 'GARBAGE COLLECTOR', desc: 'Ambil 1 kartu Action dari tumpukan buangan (discard pile) ke tanganmu, lalu kocok dek.', category: 'action'},
-    ROLLBACK: { name: 'SYSTEM ROLLBACK', desc: 'Batalkan efek kartu terakhir yang dimainkan dan kembalikan kartu tersebut ke posisi teratas dek.', category: 'nope'},
     NOPE: { name: 'FIREWALL', desc: 'Batalkan aksi pemain, termasuk Firewall lain. Tidak bisa membatalkan Kernel Panic atau Patch.', category: 'nope' },
     BUG: { name: 'BUG', desc: 'Kombo 2 kartu sama: curi 1 kartu acak dari lawan (buta).', category: 'combo' },
     COOKIE: { name: 'COOKIE', desc: 'Kombo 2 kartu sama: curi 1 kartu acak dari lawan (buta).', category: 'combo' },
     PHISHING: { name: 'PHISHING', desc: 'Kombo 2 kartu sama: curi 1 kartu acak dari lawan (buta).', category: 'combo' },
     SPAM: { name: 'SPAM', desc: 'Kombo 2 kartu sama: curi 1 kartu acak dari lawan (buta).', category: 'combo' },
+    SUDO: { name: 'SUDO', desc: 'Pilih 1 lawan dan ambil 1 kartu pilihannya secara paksa. Kebal terhadap Firewall.', category: 'action' },
+    FORK_BOMB: { name: 'FORK BOMB', desc: 'Akhiri giliran. Lawan berikutnya wajib menarik 2 kartu tanpa bisa memainkan kartu Action.', category: 'action' },
+    ROLLBACK: { name: 'SYSTEM ROLLBACK', desc: 'Batalkan efek kartu terakhir yang dimainkan dan kembalikan kartu tersebut ke posisi teratas dek.', category: 'nope' },
+    GARBAGE: { name: 'GARBAGE COLLECTOR', desc: 'Ambil 1 kartu Action dari tumpukan buangan (discard pile) ke tanganmu, lalu kocok dek.', category: 'action' },
   };
 
-  // Aturan kombo:
-  //   false = hanya BUG / COOKIE / PHISHING / SPAM yang bisa dipasangkan (default)
-  //   true  = pasangan kartu apa pun yang judulnya sama (kecuali Kernel Panic)
-  // Dipakai oleh pemain DAN bot supaya aturannya selalu sama.
+  G.ENV_CYCLE_TURNS = 8;
+  G.ENVIRONMENTS = {
+    ROUND_ROBIN: {
+      id: 'ROUND_ROBIN',
+      name: 'ROUND ROBIN',
+      shortDesc: 'Batas waktu 5 detik per giliran (auto-draw jika habis).',
+      desc: 'Setiap pemain hanya punya 5 detik untuk bertindak. Jika waktu habis, sistem otomatis menarik 1 kartu dari dek.',
+      themeClass: 'is-rr',
+      dotColor: 'bg-amber-400',
+      textColor: 'text-amber-300',
+    },
+    PRIORITY: {
+      id: 'PRIORITY',
+      name: 'PRIORITY SCHEDULING',
+      shortDesc: 'Kartu paling sedikit jalan lebih dulu setiap putaran.',
+      desc: 'Di awal setiap putaran baru, urutan giliran diurutkan berdasarkan jumlah kartu paling sedikit di tangan. Kartu SUDO memotong antrean ke paling depan.',
+      themeClass: 'is-priority',
+      dotColor: 'bg-sky-400',
+      textColor: 'text-sky-300',
+    },
+    FIFO: {
+      id: 'FIFO',
+      name: 'FIFO / QUEUE',
+      shortDesc: 'Hanya boleh mainkan kartu Action/Combo terlama (paling kiri).',
+      desc: 'Antrean ketat! Kamu hanya boleh memainkan kartu Action atau Combo terlama (paling kiri) di tangan. Patch, Firewall, Rollback & Tarik Kartu tetap bebas.',
+      themeClass: 'is-fifo',
+      dotColor: 'bg-purple-400',
+      textColor: 'text-purple-300',
+    },
+    MEMORY_LEAK: {
+      id: 'MEMORY_LEAK',
+      name: 'MEMORY LEAK',
+      shortDesc: 'Tiap selesai 1 putaran, semua pemain menarik 1 kartu ekstra.',
+      desc: 'Setiap kali 1 putaran penuh selesai, seluruh pemain yang masih hidup otomatis menarik 1 kartu tambahan secara berurutan.',
+      themeClass: 'is-leak',
+      dotColor: 'bg-rose-400',
+      textColor: 'text-rose-300',
+    },
+  };
+
   G.COMBO_ANY_PAIR = false;
   G.isComboType = (type) =>
     type !== 'KERNEL_PANIC' &&
     (G.COMBO_ANY_PAIR || (G.CARD_TYPES[type] && G.CARD_TYPES[type].category === 'combo'));
 
-  // =============================
-  // KUSTOMISASI AI (EDIT DI SINI)
-  // - name: nama yang tampil di meja
-  // - avatar: path gambar di folder assets/ (contoh: 'ui/bot1.png')
-  //   kosongkan '' kalau mau pakai inisial otomatis
-  // =============================
   G.BOT_PROFILES = [
     { name: 'AI Alpha',  avatar: 'ui/bot-alpha.svg' },
     { name: 'AI Kernel', avatar: 'ui/bot-kernel.svg' },
@@ -91,11 +120,13 @@ G.ASSETS = {
     state: null,
     nopeTimerId: null,
     kpTimerId: null,
+    rrTimerId: null,
     playerFx: {},
     knownHandUids: new Set(),
     lastTurnPlayerId: null,
+    lastEnvId: null,
     dragCardUid: null,
-    mode: 'local', // local | online-host | online-guest
+    mode: 'local',
     myPlayerId: 0,
     net: null,
   };

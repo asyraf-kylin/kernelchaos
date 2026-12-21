@@ -1,6 +1,6 @@
 (() => {
   const G = window.Game;
-  const { $, ASSETS, CARD_TYPES, assetUrl, runtime } = G;
+  const { $, ASSETS, CARD_TYPES, ENVIRONMENTS, assetUrl, runtime } = G;
   let botsRenderKey = '';
   let activeNopeResolver = null;
 
@@ -184,6 +184,28 @@
     return img;
   }
 
+  function renderRulesEnvironments() {
+    const list = $('rules-env-list');
+    if (!list || !ENVIRONMENTS) return;
+    list.replaceChildren();
+
+    Object.values(ENVIRONMENTS).forEach((env) => {
+      const box = document.createElement('div');
+      box.className = 'rounded-xl border border-slate-700 bg-slate-950/60 p-3';
+
+      const title = document.createElement('h5');
+      title.className = `text-xs font-black font-mono ${env.textColor}`;
+      title.textContent = env.name;
+
+      const desc = document.createElement('p');
+      desc.className = 'mt-1 text-[11px] text-slate-300 leading-relaxed';
+      desc.textContent = env.desc;
+
+      box.append(title, desc);
+      list.appendChild(box);
+    });
+  }
+
   function renderRulesCards() {
     const list = $('rules-card-list');
     if (!list) return;
@@ -244,6 +266,11 @@
       banner.classList.add('hidden');
       banner.classList.remove('turn-banner-active');
     }
+    const envAlert = $('env-alert-banner');
+    if (envAlert) {
+      envAlert.classList.add('hidden');
+      envAlert.classList.remove('env-alert-active');
+    }
     [
       'modal-kp-countdown',
       'modal-peek',
@@ -271,6 +298,64 @@
     }, 1250);
   }
 
+  function showEnvShiftAlert(envMeta) {
+    const alertBox = $('env-alert-banner');
+    if (!alertBox || !envMeta) return;
+    const titleEl = $('env-alert-title');
+    const descEl = $('env-alert-desc');
+    if (titleEl) {
+      titleEl.textContent = envMeta.name;
+      titleEl.className = `text-xl sm:text-2xl font-black font-mono mt-0.5 ${envMeta.textColor}`;
+    }
+    if (descEl) descEl.textContent = envMeta.shortDesc;
+
+    alertBox.classList.remove('hidden', 'env-alert-active');
+    void alertBox.offsetWidth;
+    alertBox.classList.add('env-alert-active');
+    const token = runtime.gameToken;
+    setTimeout(() => {
+      if (token !== runtime.gameToken) return;
+      alertBox.classList.add('hidden');
+      alertBox.classList.remove('env-alert-active');
+    }, 2450);
+  }
+
+  function renderEnvironmentHud() {
+    const state = runtime.state;
+    const envId = state?.env?.id || 'ROUND_ROBIN';
+    const envMeta = ENVIRONMENTS?.[envId] || ENVIRONMENTS?.ROUND_ROBIN;
+    if (!envMeta) return;
+
+    if (!state.gameOver && runtime.lastEnvId !== envId) {
+      const isInitial = runtime.lastEnvId === null;
+      runtime.lastEnvId = envId;
+      if (!isInitial) showEnvShiftAlert(envMeta);
+    }
+
+    const banner = $('env-banner');
+    const dot = $('env-dot');
+    const nameEl = $('env-name');
+    const turnsEl = $('env-turns-left');
+    const descEl = $('env-desc');
+
+    if (banner) {
+      banner.className = `env-banner flex-1 max-w-md mx-auto rounded-2xl bg-slate-900/90 border px-3.5 py-2 shadow-lg backdrop-blur-md transition-all ${envMeta.themeClass}`;
+    }
+    if (dot) {
+      dot.className = `w-2 h-2 rounded-full shrink-0 animate-pulse ${envMeta.dotColor}`;
+    }
+    if (nameEl) {
+      nameEl.textContent = envMeta.name;
+      nameEl.className = `text-xs sm:text-sm font-black font-mono truncate ${envMeta.textColor}`;
+    }
+    if (turnsEl) {
+      turnsEl.textContent = `${state.env?.turnsLeft ?? 8} turn`;
+    }
+    if (descEl) {
+      descEl.textContent = envMeta.shortDesc;
+    }
+  }
+
   function localPlayerId() { return (typeof runtime.myPlayerId === 'number') ? runtime.myPlayerId : 0; }
   function localPlayer() { return runtime.state?.players?.find(p => p.id === localPlayerId()) || runtime.state?.players?.[0]; }
 
@@ -285,6 +370,7 @@
       }
     }
 
+    renderEnvironmentHud();
     renderBots();
     renderCenter();
     renderPlayerHand();
@@ -543,13 +629,19 @@
     const countEl = $('player-card-count');
     if (countEl) countEl.textContent = `${player.hand.length}`;
 
+    const isFifo = state.env?.id === 'FIFO';
+    const fifoAllowedUid = isFifo && G.getFifoAllowedUid ? G.getFifoAllowedUid(player) : null;
+
+    // Saat FIFO aktif, urutkan sesuai waktu masuk tangan (uid) agar kartu paling kiri = terlama
     const order = { defuse: 0, action: 1, nope: 2, combo: 3, danger: 4 };
-    const sorted = [...player.hand].sort((a, b) => {
-      const ta = CARD_TYPES[a.type];
-      const tb = CARD_TYPES[b.type];
-      if (order[ta.category] !== order[tb.category]) return order[ta.category] - order[tb.category];
-      return ta.name.localeCompare(tb.name);
-    });
+    const sorted = isFifo
+      ? [...player.hand].sort((a, b) => a.uid - b.uid)
+      : [...player.hand].sort((a, b) => {
+          const ta = CARD_TYPES[a.type];
+          const tb = CARD_TYPES[b.type];
+          if (order[ta.category] !== order[tb.category]) return order[ta.category] - order[tb.category];
+          return ta.name.localeCompare(tb.name);
+        });
 
     if (sorted.length === 0) {
       handEl.innerHTML =
@@ -564,7 +656,11 @@
       const meta = CARD_TYPES[card.type];
       const isNew = !runtime.knownHandUids.has(card.uid);
       const lockedByFork = !!(player.forkLocked && meta.category === 'action');
-      const canPlayCard = isMyTurn && !lockedByFork;
+      const isQueueable = meta.category === 'action' || meta.category === 'combo';
+      const lockedByFifo = !!(isFifo && isQueueable && fifoAllowedUid !== null && card.uid !== fifoAllowedUid);
+      const isFifoHead = !!(isFifo && isQueueable && fifoAllowedUid !== null && card.uid === fifoAllowedUid);
+      const canPlayCard = isMyTurn && !lockedByFork && !lockedByFifo;
+
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.uid = String(card.uid);
@@ -572,12 +668,16 @@
       btn.draggable = canPlayCard;
       btn.title = lockedByFork
         ? `${meta.name} — Terkunci oleh Fork Bomb! Kamu wajib menarik kartu.`
+        : lockedByFifo
+        ? `${meta.name} — Terkunci oleh FIFO / Queue! Mainkan kartu Action/Combo paling kiri dulu.`
         : `${meta.name} — ${meta.desc}`;
       const selected = state.selectedCardUids.includes(card.uid);
       btn.className = [
         'playing-card shrink-0 focus:outline-none',
         (isNew && canPlayCard) ? 'is-new' : '',
         (selected && canPlayCard) ? 'selected' : '',
+        lockedByFifo ? 'is-fifo-locked' : '',
+        (isFifoHead && canPlayCard) ? 'is-fifo-head' : '',
         canPlayCard ? '' : 'is-locked opacity-75',
       ].join(' ');
       btn.appendChild(createCardFace(card.type, 'w-full'));
@@ -1207,6 +1307,7 @@
   G.clearPlayerFx = clearPlayerFx;
   G.createCardFace = createCardFace;
   G.renderRulesCards = renderRulesCards;
+  G.renderRulesEnvironments = renderRulesEnvironments;
   G.setupDeckArt = setupDeckArt;
   G.clearNopeTimer = clearNopeTimer;
   G.clearKpTimer = clearKpTimer;
@@ -1221,5 +1322,6 @@
   G.chooseTargetModal = chooseTargetModal;
   G.askHumanToGiveFavorCard = askHumanToGiveFavorCard;
   G.askHumanNope = askHumanNope;
+  renderRulesEnvironments();
   renderRulesCards();
 })();

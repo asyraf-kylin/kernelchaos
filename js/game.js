@@ -4,6 +4,8 @@
     $,
     ASSETS,
     CARD_TYPES,
+    ENVIRONMENTS,
+    ENV_CYCLE_TURNS,
     assetUrl,
     delay,
     hideAllModals,
@@ -23,6 +25,130 @@
   } = G;
 
   const NEW_SPECIAL_TYPES = ['SUDO', 'FORK_BOMB', 'ROLLBACK', 'GARBAGE'];
+  const ENV_IDS = Object.keys(ENVIRONMENTS);
+
+  function pickRandomEnv(excludeId = null) {
+    const pool = ENV_IDS.filter((id) => id !== excludeId);
+    return pool[Math.floor(Math.random() * pool.length)] || ENV_IDS[0];
+  }
+
+  function createInitialEnvState() {
+    const id = pickRandomEnv(null);
+    return {
+      id,
+      turnsLeft: ENV_CYCLE_TURNS,
+      roundTurnsCompleted: 0,
+      priorityBonusPlayerId: null,
+    };
+  }
+
+  function getActiveEnvId() {
+    return runtime.state?.env?.id || 'ROUND_ROBIN';
+  }
+
+  function getFifoAllowedUid(player) {
+    if (!player || !Array.isArray(player.hand)) return null;
+    const queueable = player.hand
+      .filter((c) => {
+        const cat = CARD_TYPES[c.type]?.category;
+        return cat === 'action' || cat === 'combo';
+      })
+      .sort((a, b) => a.uid - b.uid);
+    return queueable.length > 0 ? queueable[0].uid : null;
+  }
+  G.getFifoAllowedUid = getFifoAllowedUid;
+
+  function clearRrTimer() {
+    if (runtime.rrTimerId) {
+      clearInterval(runtime.rrTimerId);
+      runtime.rrTimerId = null;
+    }
+  }
+  G.clearRrTimer = clearRrTimer;
+
+  function syncRoundRobinTimer() {
+    const st = runtime.state;
+    const rrWrap = $('rr-timer-wrap');
+    const rrBar = $('rr-timer-bar');
+    const rrText = $('rr-timer-text');
+
+    if (!st || st.gameOver || getActiveEnvId() !== 'ROUND_ROBIN') {
+      clearRrTimer();
+      runtime._rrTrackingKey = null;
+      if (rrWrap) rrWrap.classList.add('hidden');
+      return;
+    }
+
+    const cur = st.players[st.currentPlayerIdx];
+    const isMyTurn = cur && cur.alive && cur.id === localPlayerId();
+    if (!isMyTurn) {
+      clearRrTimer();
+      runtime._rrTrackingKey = null;
+      if (rrWrap) rrWrap.classList.add('hidden');
+      return;
+    }
+
+    if (rrWrap) rrWrap.classList.remove('hidden');
+
+    const turnKey = `${cur.id}_${st.env.turnsLeft}_${st.turnsRemaining}_${st.deck.length}`;
+    if (runtime._rrTrackingKey !== turnKey) {
+      runtime._rrTrackingKey = turnKey;
+      runtime._rrRemainingMs = 5000;
+    }
+
+    const hasModalOpen =
+      !$('modal-nope')?.classList.contains('hidden') ||
+      !$('modal-kp-countdown')?.classList.contains('hidden') ||
+      !$('modal-defuse')?.classList.contains('hidden') ||
+      !$('modal-target')?.classList.contains('hidden') ||
+      !$('modal-give-card')?.classList.contains('hidden') ||
+      !$('modal-steal')?.classList.contains('hidden') ||
+      !$('modal-peek')?.classList.contains('hidden');
+
+    if (st.busy || hasModalOpen) return;
+
+    if (!runtime.rrTimerId) {
+      runtime.rrTimerId = setInterval(() => {
+        const s = runtime.state;
+        if (!s || s.gameOver || getActiveEnvId() !== 'ROUND_ROBIN') {
+          clearRrTimer();
+          return;
+        }
+        const activeP = s.players[s.currentPlayerIdx];
+        if (!activeP || !activeP.alive || activeP.id !== localPlayerId()) {
+          clearRrTimer();
+          return;
+        }
+        const modalPaused =
+          !$('modal-nope')?.classList.contains('hidden') ||
+          !$('modal-kp-countdown')?.classList.contains('hidden') ||
+          !$('modal-defuse')?.classList.contains('hidden') ||
+          !$('modal-target')?.classList.contains('hidden') ||
+          !$('modal-give-card')?.classList.contains('hidden') ||
+          !$('modal-steal')?.classList.contains('hidden') ||
+          !$('modal-peek')?.classList.contains('hidden');
+
+        if (s.busy || modalPaused) return;
+
+        runtime._rrRemainingMs = Math.max(0, (runtime._rrRemainingMs ?? 5000) - 100);
+        const pct = (runtime._rrRemainingMs / 5000) * 100;
+        if (rrBar) {
+          rrBar.style.width = `${pct}%`;
+          rrBar.className = `h-full transition-all duration-100 ${runtime._rrRemainingMs <= 1600 ? 'bg-rose-500' : 'bg-amber-400'}`;
+        }
+        if (rrText) {
+          rrText.textContent = `${(runtime._rrRemainingMs / 1000).toFixed(1)}s`;
+        }
+
+        if (runtime._rrRemainingMs <= 0) {
+          clearRrTimer();
+          runtime._rrTrackingKey = null;
+          run(handlePlayerDraw);
+        }
+      }, 100);
+    }
+  }
+  G.syncRoundRobinTimer = syncRoundRobinTimer;
 
   function buildActionDeck() {
     const types = [
@@ -49,11 +175,6 @@
   function isHost() { return runtime.mode === 'online-host'; }
   function localPlayerId() { return (typeof runtime.myPlayerId === 'number') ? runtime.myPlayerId : 0; }
   function localPlayer() { return runtime.state?.players?.find(p => p.id === localPlayerId()) || runtime.state?.players?.[0]; }
-  function isLocalTurn() {
-    const st = runtime.state; if (!st) return false;
-    const p = st.players[st.currentPlayerIdx];
-    return !!p && p.id === localPlayerId() && !!p.alive;
-  }
 
   function showNameRequiredModal() {
     const m = $('modal-name-required'); if (m) m.classList.remove('hidden');
@@ -96,7 +217,10 @@
     $('game-screen').classList.toggle('hidden', name !== 'game');
     $('main-header').classList.toggle('hidden', name !== 'ai' && name !== 'online');
     document.body.classList.toggle('in-game', name === 'game');
-    if (name !== 'game') hideSpectatorBar();
+    if (name !== 'game') {
+      clearRrTimer();
+      hideSpectatorBar();
+    }
     if (G.Audio) G.Audio.play(name === 'game' ? 'game' : 'lobby');
   }
 
@@ -104,12 +228,14 @@
     runtime.mode = 'local';
     runtime.myPlayerId = 0;
     runtime.gameToken++;
+    clearRrTimer();
     hideAllModals();
     hideSpectatorBar();
     runtime.uidCounter = 1;
     runtime.playerFx = {};
     runtime.knownHandUids = new Set();
     runtime.lastTurnPlayerId = null;
+    runtime.lastEnvId = null;
     runtime.dragCardUid = null;
 
     const nameInput = $('player-name-input');
@@ -148,6 +274,7 @@
       busy: false,
       selectedCardUids: [],
       gameOver: false,
+      env: createInitialEnvState(),
     };
 
     renderAll();
@@ -161,10 +288,6 @@
 
   function getPlayerById(id) {
     return runtime.state.players.find((p) => p.id === id);
-  }
-
-  function getPlayerIndexById(id) {
-    return runtime.state.players.findIndex((p) => p.id === id);
   }
 
   function removeCardFromHand(playerId, uid) {
@@ -182,8 +305,15 @@
     if (!actor || !target || !actor.alive || !target.alive || target.id === actor.id) return false;
     if (target.hand.length === 0 || !G.isComboType(cardType)) return false;
 
-    const pair = actor.hand.filter((c) => c.type === cardType).slice(0, 2);
-    if (pair.length < 2) return false;
+    const pairs = actor.hand.filter((c) => c.type === cardType).sort((a, b) => a.uid - b.uid);
+    if (pairs.length < 2) return false;
+
+    if (getActiveEnvId() === 'FIFO') {
+      const allowedUid = getFifoAllowedUid(actor);
+      if (allowedUid !== null && pairs[0].uid !== allowedUid) return false;
+    }
+
+    const pair = pairs.slice(0, 2);
 
     state.busy = true;
     state.selectedCardUids = [];
@@ -274,6 +404,14 @@
       return;
     }
 
+    if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
+      const allowedUid = getFifoAllowedUid(player);
+      if (allowedUid !== null && card.uid !== allowedUid) {
+        renderAll();
+        return;
+      }
+    }
+
     state.busy = true;
 
     if (card.type === 'FAVOR' || card.type === 'SUDO') {
@@ -351,11 +489,13 @@
       advanceToNextAlivePlayer();
       const victim = state.players[state.currentPlayerIdx];
       if (card.type === 'FORK_BOMB') victim.forkLocked = true;
+      await stepEnvironmentTurn(true);
+      if (checkGameOver()) return;
       triggerPlayerFx(victim.id, 'attack', 1500);
       await G.cardFx(card.type, { actorId: player.id, targetId: victim.id });
       state.busy = false;
       renderAll();
-      if (victim.isBot) {
+      if (victim.isBot && (!isOnline() || isHost())) {
         await delay(900);
         await runBotTurnStep();
       }
@@ -402,6 +542,9 @@
     }
 
     if (card.type === 'SUDO') {
+      if (getActiveEnvId() === 'PRIORITY' && state.env) {
+        state.env.priorityBonusPlayerId = player.id;
+      }
       const target = getPlayerById(targetId);
       if (target && target.alive && target.hand.length > 0) {
         triggerPlayerFx(player.id, 'favor', 1400);
@@ -586,24 +729,12 @@
     return winner;
   }
 
-  async function drawCardForPlayer(playerId) {
+  async function resolveDrawnCardForPlayer(player, drawn) {
     const state = runtime.state;
-    const player = getPlayerById(playerId);
-
-    if (state.deck.length === 0) {
-      await endSingleTurn();
-      return;
-    }
-
-    const drawn = state.deck.shift();
-    clearKnownTops();
-    if (G.animateCardDraw) await G.animateCardDraw(drawn.type, player.id);
-
     if (drawn.type !== 'KERNEL_PANIC') {
       player.hand.push(drawn);
       renderAll();
-      await delay(400);
-      await endSingleTurn();
+      await delay(350);
       return;
     }
 
@@ -638,17 +769,6 @@
       if (player.id === localPlayerId()) {
         showSpectatorBar();
       }
-
-      if (checkGameOver()) return;
-
-      state.turnsRemaining = 1;
-      advanceToNextAlivePlayer();
-      state.busy = false;
-      renderAll();
-      if (state.players[state.currentPlayerIdx].isBot && (!isOnline() || isHost())) {
-        await delay(1000);
-        await runBotTurnStep();
-      }
       return;
     }
 
@@ -676,7 +796,117 @@
 
     state.deck.splice(insertIdx, 0, drawn);
     clearKnownTops();
-    await delay(400);
+    await delay(350);
+  }
+
+  async function triggerMemoryLeakWave() {
+    const state = runtime.state;
+    const alivePlayers = state.players.filter((p) => p.alive);
+    for (const p of alivePlayers) {
+      if (!p.alive || state.deck.length === 0 || checkGameOver()) break;
+      triggerPlayerFx(p.id, 'attack', 1000);
+      const drawn = state.deck.shift();
+      clearKnownTops();
+      if (G.animateCardDraw) await G.animateCardDraw(drawn.type, p.id);
+      await resolveDrawnCardForPlayer(p, drawn);
+      if (checkGameOver()) return;
+    }
+  }
+
+  function applyPrioritySchedulingOrder() {
+    const state = runtime.state;
+    const alivePlayers = state.players.filter((p) => p.alive);
+    if (alivePlayers.length <= 1) return;
+
+    const bonusId = state.env?.priorityBonusPlayerId ?? null;
+    if (state.env) state.env.priorityBonusPlayerId = null;
+
+    alivePlayers.sort((a, b) => {
+      if (bonusId !== null) {
+        if (a.id === bonusId) return -1;
+        if (b.id === bonusId) return 1;
+      }
+      return a.hand.length - b.hand.length || a.id - b.id;
+    });
+
+    const nextLeader = alivePlayers[0];
+    const nextIdx = state.players.findIndex((p) => p.id === nextLeader.id);
+    if (nextIdx !== -1) {
+      state.currentPlayerIdx = nextIdx;
+      triggerPlayerFx(nextLeader.id, 'favor', 1100);
+    }
+  }
+
+  async function stepEnvironmentTurn(fullTurnEnded) {
+    const state = runtime.state;
+    if (!state || !state.env || state.gameOver) return;
+
+    const aliveCount = state.players.filter((p) => p.alive).length;
+    if (aliveCount <= 1) return;
+
+    if (fullTurnEnded) {
+      state.env.roundTurnsCompleted = (state.env.roundTurnsCompleted || 0) + 1;
+      if (state.env.roundTurnsCompleted >= aliveCount) {
+        state.env.roundTurnsCompleted = 0;
+
+        if (state.env.id === 'MEMORY_LEAK') {
+          await triggerMemoryLeakWave();
+          if (checkGameOver()) return;
+        }
+
+        if (state.env.id === 'PRIORITY') {
+          applyPrioritySchedulingOrder();
+        }
+      }
+    }
+
+    state.env.turnsLeft -= 1;
+    if (state.env.turnsLeft <= 0) {
+      const nextEnvId = pickRandomEnv(state.env.id);
+      state.env = {
+        id: nextEnvId,
+        turnsLeft: ENV_CYCLE_TURNS,
+        roundTurnsCompleted: 0,
+        priorityBonusPlayerId: null,
+      };
+      G.Audio?.playEffect('ENV_SHIFT');
+      if (nextEnvId === 'PRIORITY') {
+        applyPrioritySchedulingOrder();
+      }
+    }
+  }
+
+  async function drawCardForPlayer(playerId) {
+    const state = runtime.state;
+    const player = getPlayerById(playerId);
+
+    if (state.deck.length === 0) {
+      await endSingleTurn();
+      return;
+    }
+
+    const drawn = state.deck.shift();
+    clearKnownTops();
+    if (G.animateCardDraw) await G.animateCardDraw(drawn.type, player.id);
+
+    const wasAlive = player.alive;
+    await resolveDrawnCardForPlayer(player, drawn);
+
+    if (wasAlive && !player.alive) {
+      if (checkGameOver()) return;
+      state.turnsRemaining = 1;
+      advanceToNextAlivePlayer();
+      await stepEnvironmentTurn(true);
+      if (checkGameOver()) return;
+      state.busy = false;
+      renderAll();
+      if (state.players[state.currentPlayerIdx].isBot && (!isOnline() || isHost())) {
+        await delay(1000);
+        await runBotTurnStep();
+      }
+      return;
+    }
+
     await endSingleTurn();
   }
 
@@ -686,11 +916,16 @@
 
     const currentPlayer = state.players[state.currentPlayerIdx];
     state.turnsRemaining -= 1;
+    let fullTurnEnded = false;
     if (state.turnsRemaining <= 0) {
       if (currentPlayer) currentPlayer.forkLocked = false;
       state.turnsRemaining = 1;
       advanceToNextAlivePlayer();
+      fullTurnEnded = true;
     }
+
+    await stepEnvironmentTurn(fullTurnEnded);
+    if (checkGameOver()) return;
 
     state.busy = false;
     renderAll();
@@ -728,6 +963,7 @@
 
     if (alive.length > 1) return false;
 
+    clearRrTimer();
     const winner = alive[0] || null;
     state.gameOver = true;
     state.winnerId = winner ? winner.id : null;
@@ -762,12 +998,16 @@
     $('modal-gameover').classList.remove('hidden');
   }
 
-  function findComboPair(hand) {
+  function findComboPair(hand, fifoUid = null) {
     const map = {};
-    for (const c of hand) {
+    const ordered = [...hand].sort((a, b) => a.uid - b.uid);
+    for (const c of ordered) {
       if (!G.isComboType(c.type)) continue;
       (map[c.type] = map[c.type] || []).push(c);
-      if (map[c.type].length === 2) return map[c.type];
+      if (map[c.type].length === 2) {
+        if (fifoUid !== null && map[c.type][0].uid !== fifoUid) continue;
+        return map[c.type];
+      }
     }
     return null;
   }
@@ -781,19 +1021,22 @@
 
     state.busy = true;
     renderAll();
-    await delay(900);
+    await delay(getActiveEnvId() === 'ROUND_ROBIN' ? 500 : 900);
 
     if (bot.forkLocked) {
       await drawCardForPlayer(bot.id);
       return;
     }
 
+    const fifoUid = getActiveEnvId() === 'FIFO' ? getFifoAllowedUid(bot) : null;
+    const canPlayCard = (c) => fifoUid === null || c.uid === fifoUid;
+
     if (bot.knownTop === 'KERNEL_PANIC') {
       const escapeCard =
-        bot.hand.find((c) => c.type === 'ATTACK') ||
-        bot.hand.find((c) => c.type === 'FORK_BOMB') ||
-        bot.hand.find((c) => c.type === 'SKIP') ||
-        bot.hand.find((c) => c.type === 'SHUFFLE');
+        bot.hand.find((c) => canPlayCard(c) && c.type === 'ATTACK') ||
+        bot.hand.find((c) => canPlayCard(c) && c.type === 'FORK_BOMB') ||
+        bot.hand.find((c) => canPlayCard(c) && c.type === 'SKIP') ||
+        bot.hand.find((c) => canPlayCard(c) && c.type === 'SHUFFLE');
       if (escapeCard) {
         await playActionCard(bot.id, escapeCard);
         return;
@@ -803,21 +1046,21 @@
     const targets = state.players.filter((p) => p.alive && p.id !== bot.id && p.hand.length > 0);
 
     const specialCard =
-      (targets.length > 0 && bot.hand.find((c) => c.type === 'SUDO')) ||
-      bot.hand.find((c) => c.type === 'FORK_BOMB') ||
-      (state.discard.some((c) => CARD_TYPES[c.type]?.category === 'action') && bot.hand.find((c) => c.type === 'GARBAGE'));
+      (targets.length > 0 && bot.hand.find((c) => canPlayCard(c) && c.type === 'SUDO')) ||
+      bot.hand.find((c) => canPlayCard(c) && c.type === 'FORK_BOMB') ||
+      (state.discard.some((c) => CARD_TYPES[c.type]?.category === 'action') && bot.hand.find((c) => canPlayCard(c) && c.type === 'GARBAGE'));
     if (specialCard && Math.random() < 0.45) {
       await playActionCard(bot.id, specialCard);
       return;
     }
 
-    const peekCard = bot.hand.find((c) => c.type === 'PEEK');
+    const peekCard = bot.hand.find((c) => canPlayCard(c) && c.type === 'PEEK');
     if (peekCard && !bot.knownTop && Math.random() < 0.4) {
       await playActionCard(bot.id, peekCard);
       return;
     }
 
-    const pair = findComboPair(bot.hand);
+    const pair = findComboPair(bot.hand, fifoUid);
     if (pair && targets.length > 0 && Math.random() < 0.45) {
       const target = targets[Math.floor(Math.random() * targets.length)];
       await playComboPair(bot.id, target.id, pair[0].type);
@@ -830,16 +1073,16 @@
 
     if (state.deck.length <= 12 || state.turnsRemaining > 1) {
       const tactical =
-        bot.hand.find((c) => c.type === 'ATTACK') ||
-        bot.hand.find((c) => c.type === 'FORK_BOMB') ||
-        bot.hand.find((c) => c.type === 'SKIP');
+        bot.hand.find((c) => canPlayCard(c) && c.type === 'ATTACK') ||
+        bot.hand.find((c) => canPlayCard(c) && c.type === 'FORK_BOMB') ||
+        bot.hand.find((c) => canPlayCard(c) && c.type === 'SKIP');
       if (tactical && Math.random() < 0.55) {
         await playActionCard(bot.id, tactical);
         return;
       }
     }
 
-    const favor = bot.hand.find((c) => c.type === 'FAVOR');
+    const favor = bot.hand.find((c) => canPlayCard(c) && c.type === 'FAVOR');
     if (favor && targets.length > 0 && Math.random() < 0.35) {
       await playActionCard(bot.id, favor);
       return;
@@ -864,6 +1107,11 @@
 
     if (me.forkLocked && meta.category === 'action') {
       return;
+    }
+
+    if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
+      const allowedUid = getFifoAllowedUid(me);
+      if (allowedUid !== null && card.uid !== allowedUid) return;
     }
 
     if (meta.category === 'combo') {
@@ -936,6 +1184,8 @@
     const me = localPlayer();
     if (!me || !me.alive || state.players[state.currentPlayerIdx].id !== me.id) return;
     if (isOnline() && !isHost()) { G.online?.sendIntent({ kind: 'draw' }); return; }
+    clearRrTimer();
+    runtime._rrTrackingKey = null;
     state.busy = true;
     state.selectedCardUids = [];
     renderAll();
@@ -1000,6 +1250,10 @@
 
     if (meta.category === 'defuse' || meta.category === 'nope') return;
     if (me.forkLocked && meta.category === 'action') return;
+    if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
+      const allowedUid = getFifoAllowedUid(me);
+      if (allowedUid !== null && card.uid !== allowedUid) return;
+    }
 
     if (meta.category === 'combo') {
       const sel = state.selectedCardUids;
@@ -1031,7 +1285,7 @@
 
     state.selectedCardUids = [];
     if (isOnline() && !isHost()) { G.online?.sendIntent({ kind: 'play', cardUid: card.uid }); return; }
-    run(() => playActionCard(me.id, card));
+    run(() => playActionCard(localPlayerId(), card));
   }
 
   function handleCardDropOnTarget(cardUid, targetId) {
@@ -1044,6 +1298,10 @@
     if (!card) return;
     const meta = CARD_TYPES[card.type];
     if (me.forkLocked && meta.category === 'action') return;
+    if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
+      const allowedUid = getFifoAllowedUid(me);
+      if (allowedUid !== null && card.uid !== allowedUid) return;
+    }
 
     const target = getPlayerById(targetId);
     if (!target || !target.alive || target.id === me.id) return;
@@ -1118,6 +1376,7 @@
   });
   $('btn-back-setup').addEventListener('click', () => {
     runtime.gameToken++;
+    clearRrTimer();
     hideAllModals();
     hideSpectatorBar();
     if (runtime.mode === 'online-host' || runtime.mode === 'online-guest') {
@@ -1228,6 +1487,7 @@
       selectedCardUids: [],
       gameOver: !!st.gameOver,
       winnerId: st.winnerId ?? null,
+      env: st.env ? { id: st.env.id, turnsLeft: st.env.turnsLeft } : createInitialEnvState(),
     };
   }
 
@@ -1263,6 +1523,7 @@
   }
 
   G.afterRender = function() {
+    syncRoundRobinTimer();
     if (isOnline() && isHost()) scheduleBroadcastState();
   };
 
@@ -1287,12 +1548,14 @@
     runtime.mode = 'online-host';
     runtime.myPlayerId = 0;
     runtime.gameToken++;
+    clearRrTimer();
     hideAllModals();
     hideSpectatorBar();
     runtime.uidCounter = 1;
     runtime.playerFx = {};
     runtime.knownHandUids = new Set();
     runtime.lastTurnPlayerId = null;
+    runtime.lastEnvId = null;
     runtime.dragCardUid = null;
 
     saveProfileFromInputs();
@@ -1335,6 +1598,7 @@
       busy: false,
       selectedCardUids: [],
       gameOver: false,
+      env: createInitialEnvState(),
     };
     runtime.net = { roomCode: net.roomCode, players: net.players };
 
@@ -1361,11 +1625,13 @@
     runtime.mode = 'online-guest';
     runtime.myPlayerId = payload.yourPlayerId;
     runtime.gameToken++;
+    clearRrTimer();
     hideAllModals();
     hideSpectatorBar();
     runtime.playerFx = {};
     runtime.knownHandUids = new Set();
     runtime.lastTurnPlayerId = null;
+    runtime.lastEnvId = null;
     runtime.dragCardUid = null;
     runtime.uidCounter = 1;
     showScreen('game');
@@ -1378,6 +1644,7 @@
       busy: false,
       selectedCardUids: [],
       gameOver: false,
+      env: createInitialEnvState(),
     };
     renderAll();
   }
@@ -1959,6 +2226,11 @@
       if (!ctx) return;
 
       switch (name) {
+        case 'ENV_SHIFT':
+          playTone(ctx, [330, 0, 0.12, 'triangle', 0.07, 520]);
+          playTone(ctx, [520, 0.1, 0.22, 'sine', 0.08, 780]);
+          playNoise(ctx, { duration: 0.18, volume: 0.04, frequency: 1800, endFrequency: 3200 });
+          break;
         case 'KERNEL_PANIC':
           playExplosion(ctx);
           break;
@@ -2138,6 +2410,7 @@
   const spectateExit = $('btn-spectate-exit');
   if (spectateExit) spectateExit.addEventListener('click', () => {
     runtime.gameToken++;
+    clearRrTimer();
     hideAllModals();
     hideSpectatorBar();
     document.body.classList.remove('in-game');
