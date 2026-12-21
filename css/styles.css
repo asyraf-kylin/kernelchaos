@@ -850,3 +850,42 @@ body.in-game {
   animation: deck-scan 1s linear 2;
 }
 @keyframes deck-scan { to { top: 105%; } }
+
+/* =====================================================
+   SYSTEM ENVIRONMENTS (BANNER & FIFO LOCK)
+   ===================================================== */
+@keyframes env-shift-pop {
+  0% { opacity: 0; transform: translateY(-16px) scale(0.95); }
+  15% { opacity: 1; transform: translateY(0) scale(1); }
+  85% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-10px) scale(0.98); }
+}
+
+.env-alert-active {
+  animation: env-shift-pop 2.4s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+}
+
+.env-banner.is-rr {
+  border-color: rgba(251, 191, 36, 0.65);
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.14);
+}
+.env-banner.is-priority {
+  border-color: rgba(56, 189, 248, 0.65);
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.14);
+}
+.env-banner.is-fifo {
+  border-color: rgba(192, 132, 252, 0.65);
+  box-shadow: 0 0 24px rgba(192, 132, 252, 0.14);
+}
+.env-banner.is-leak {
+  border-color: rgba(251, 113, 133, 0.7);
+  box-shadow: 0 0 24px rgba(251, 113, 133, 0.18);
+}
+
+#player-hand .playing-card.is-fifo-locked {
+  filter: grayscale(0.75) brightness(0.65) drop-shadow(0 8px 12px rgba(0, 0, 0, 0.45));
+}
+
+#player-hand .playing-card.is-fifo-head {
+  box-shadow: 0 0 0 2px #c084fc, 0 12px 24px -6px rgba(192, 132, 252, 0.55);
+}
