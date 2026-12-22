@@ -51,13 +51,23 @@ window.Game = window.Game || {};
     PHISHING: { name: 'PHISHING', desc: 'Kombo 2 kartu sama: curi 1 kartu acak dari lawan (buta).', category: 'combo' },
     SPAM: { name: 'SPAM', desc: 'Kombo 2 kartu sama: curi 1 kartu acak dari lawan (buta).', category: 'combo' },
     SUDO: { name: 'SUDO', desc: 'Pilih 1 lawan dan ambil 1 kartu pilihannya secara paksa. Kebal terhadap Firewall.', category: 'action' },
-    FORK_BOMB: { name: 'FORK BOMB', desc: 'Akhiri giliran. Lawan berikutnya wajib menarik 2 kartu tanpa bisa memainkan kartu Action.', category: 'action' },
+    FORK_BOMB: { name: 'STACK OVERFLOW', desc: 'Akhiri giliran. Lawan berikutnya wajib menarik 2 kartu tanpa bisa memainkan kartu Action.', category: 'action' },
     ROLLBACK: { name: 'SYSTEM ROLLBACK', desc: 'Batalkan efek kartu terakhir yang dimainkan dan kembalikan kartu tersebut ke posisi teratas dek.', category: 'nope' },
     GARBAGE: { name: 'GARBAGE COLLECTOR', desc: 'Ambil 1 kartu Action dari tumpukan buangan (discard pile) ke tanganmu, lalu kocok dek.', category: 'action' },
   };
 
   G.ENV_CYCLE_TURNS = 8;
+  G.NORMAL_CYCLE_TURNS = 4;
   G.ENVIRONMENTS = {
+    NORMAL: {
+      id: 'NORMAL',
+      name: 'NORMAL',
+      shortDesc: 'Aturan dasar aktif; environment berikutnya belum muncul.',
+      desc: 'Permainan berjalan dengan aturan dasar tanpa efek environment khusus.',
+      themeClass: 'is-normal',
+      dotColor: 'bg-cyan-400',
+      textColor: 'text-cyan-300',
+    },
     ROUND_ROBIN: {
       id: 'ROUND_ROBIN',
       name: 'ROUND ROBIN',

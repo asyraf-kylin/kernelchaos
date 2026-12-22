@@ -69,7 +69,6 @@
               <button id="btn-audio-toggle-lobby" type="button" class="w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 flex items-center justify-center transition" title="Audio" aria-pressed="false">
                 <img id="audio-toggle-icon-lobby" src="assets/ui/icon-audio-off.svg" alt="Audio mati" class="w-4 h-4" draggable="false" />
               </button>
-              <img src="assets/ui/icon-settings.svg" alt="" class="w-5 h-5 opacity-80" aria-hidden="true" draggable="false" />
             </div>
           </div>
           <input id="player-name-input" type="text" maxlength="18" placeholder="Nama kamu" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70" />
@@ -131,9 +130,9 @@
   </main>
 
   <!-- ONLINE LOBBY SCREEN -->
-  <main id="online-screen" class="ai-settings-screen hidden flex-1 w-full px-4 py-6 sm:px-6 sm:py-10">
-    <div class="w-full max-w-2xl mx-auto my-auto grid md:grid-cols-2 gap-4">
-      <div class="bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 shadow-2xl animate-slide-up">
+  <main id="online-screen" class="ai-settings-screen online-lobby-screen hidden flex-1 w-full px-4 py-6 sm:px-6 sm:py-10">
+    <div class="online-lobby-layout w-full max-w-2xl mx-auto my-auto grid md:grid-cols-2 gap-4">
+      <div class="online-lobby-card online-connect-card bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 shadow-2xl animate-slide-up">
         <button id="btn-online-back" type="button" class="mb-5 text-xs font-mono text-slate-400 hover:text-white transition">← Kembali</button>
         <h2 class="text-2xl font-extrabold text-white tracking-tight">Main Online</h2>
         <p class="text-xs text-slate-400 mt-2 leading-relaxed">Host membuat room, teman join pakai kode. Mendukung 2–4 pemain.</p>
@@ -154,7 +153,7 @@
         </div>
       </div>
 
-      <div class="bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 shadow-2xl animate-slide-up">
+      <div class="online-lobby-card online-room-card bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 shadow-2xl animate-slide-up">
         <div class="flex items-center justify-between gap-3 mb-4">
           <h3 class="text-sm font-bold text-white">Room Lobby</h3>
           <span id="online-room-badge" class="hidden px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-mono text-cyan-300"></span>
@@ -187,25 +186,22 @@
   <!-- GAME -->
   <main id="game-screen" class="hidden w-full flex flex-col px-3 sm:px-6">
     <!-- Bar Atas: Banner Environment + Tombol Aturan & Audio -->
-    <div class="flex items-start justify-between gap-3 z-20">
-      <div class="w-20 hidden sm:block"></div>
-
+    <div class="game-topbar flex items-start justify-between gap-3 z-20">
       <!-- SYSTEM ENVIRONMENT HUD -->
-      <div id="env-banner" class="env-banner flex-1 max-w-md mx-auto rounded-2xl bg-slate-900/90 border border-slate-700 px-3.5 py-2 shadow-lg backdrop-blur-md transition-all">
+      <div id="env-banner" class="env-banner min-w-0 flex-1 max-w-md rounded-2xl bg-slate-900/90 border border-slate-700 px-3.5 py-2 shadow-lg backdrop-blur-md transition-all">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <span id="env-dot" class="w-2 h-2 rounded-full bg-cyan-400 shrink-0 animate-pulse"></span>
-            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 shrink-0">SYS_ENV</span>
             <span id="env-name" class="text-xs sm:text-sm font-black font-mono text-cyan-300 truncate">ROUND ROBIN</span>
           </div>
           <span id="env-turns-left" class="px-2 py-0.5 rounded-full bg-slate-950/90 border border-slate-700 text-[10px] font-mono font-bold text-slate-200 shrink-0">8 turn</span>
         </div>
-        <p id="env-desc" class="text-[10px] sm:text-[11px] text-slate-300 mt-0.5 leading-snug truncate">Batas waktu 5 detik per giliran.</p>
+        <p id="env-desc" class="sr-only">Batas waktu 5 detik per giliran.</p>
 
         <!-- Timer Bar khusus Round Robin -->
         <div id="rr-timer-wrap" class="hidden mt-1.5">
           <div class="flex items-center justify-between text-[10px] font-mono font-bold text-amber-300 mb-0.5">
-            <span>TIME QUANTUM</span>
+            <span class="sr-only">TIME QUANTUM</span>
             <span id="rr-timer-text">5.0s</span>
           </div>
           <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
@@ -225,12 +221,12 @@
     </div>
 
     <!-- Tengah Meja -->
-    <div class="flex-1 min-h-0 flex items-center justify-between gap-3 sm:gap-6 lg:gap-10 py-2 z-10">
-      <div class="shrink-0 flex flex-col items-center justify-center gap-3 sm:gap-4 w-[110px] sm:w-[150px] lg:w-[170px]">
+    <div class="game-table flex-1 min-h-0 flex items-center justify-between gap-3 sm:gap-6 lg:gap-10 py-2 z-10">
+      <div class="game-opponents-panel shrink-0 flex flex-col items-center justify-center gap-3 sm:gap-4 w-[110px] sm:w-[150px] lg:w-[170px]">
         <div id="bots-container" class="flex flex-col items-center gap-3 sm:gap-4"></div>
       </div>
 
-      <div class="flex-1 min-w-0 flex items-center justify-center gap-5 sm:gap-10 lg:gap-16">
+      <div class="game-center-stage flex-1 min-w-0 flex items-center justify-center gap-5 sm:gap-10 lg:gap-16">
         <div class="flex flex-col items-center">
           <button id="deck-draw-btn" class="relative w-28 sm:w-36 md:w-44 lg:w-48 rounded-xl overflow-hidden bg-slate-900 border border-slate-700 draw-deck-stack transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed" style="aspect-ratio: 5 / 7" title="Klik untuk tarik kartu">
             <img id="deck-back-img" alt="Dek" draggable="false" class="w-full h-full object-cover block" />
@@ -250,27 +246,26 @@
       </div>
 
       <!-- Info kanan (Kernel Panic risk) -->
-      <div class="shrink-0 w-[110px] sm:w-[150px] lg:w-[170px] flex flex-col items-center justify-center gap-3">
-        <div class="bg-slate-900/85 backdrop-blur-sm border border-slate-700 rounded-2xl p-3 sm:p-4 shadow-lg w-full">
-          <div class="flex items-center justify-between gap-1.5 mb-2">
-            <span class="text-[10px] font-mono font-extrabold uppercase tracking-wider text-slate-400">Kernel Panic Risk</span>
-            <span id="kp-percent" class="text-sm sm:text-base font-black font-mono text-rose-400">0%</span>
+      <div class="game-risk-panel shrink-0 w-[108px] sm:w-[176px] lg:w-[210px] flex flex-col items-center justify-center gap-3">
+        <div class="kp-risk-card bg-slate-900/85 backdrop-blur-sm border border-slate-700 rounded-2xl p-2.5 sm:p-4 shadow-lg w-full">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-1.5 mb-2">
+            <span class="text-[8px] sm:text-[10px] font-mono font-extrabold uppercase tracking-wider text-slate-400">Kernel Panic</span>
+            <span id="kp-percent" class="text-2xl sm:text-3xl font-black font-mono leading-none text-rose-400">0%</span>
           </div>
-          <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700 mb-2">
+          <div class="w-full h-4 bg-slate-800 rounded-full overflow-hidden border border-slate-700 mb-2">
             <div id="kp-risk-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
           </div>
-          <div class="flex items-center justify-between text-[10px] font-mono text-slate-300 font-bold mb-0.5">
-            <span>Kernel Panic di dek</span>
-            <strong id="kp-count-badge" class="text-rose-400">0</strong>
+          <div class="flex items-center justify-between gap-1 text-[9px] sm:text-[10px] font-mono font-bold">
+            <span id="kp-proximity-label" class="text-emerald-400 leading-tight truncate">Relatif aman</span>
+            <strong id="kp-count-badge" class="shrink-0 rounded-full bg-slate-950/80 border border-slate-700 px-1.5 py-0.5 text-rose-400" title="Kernel Panic di dek" aria-label="Kernel Panic di dek">0</strong>
           </div>
-          <div id="kp-proximity-label" class="text-[10px] font-mono text-emerald-400 leading-tight truncate">Relatif aman</div>
         </div>
       </div>
     </div>
 
     <!-- Bawah: Portrait + Kartu Tangan -->
-    <div class="flex items-end gap-3 sm:gap-5 z-20 pt-1">
-      <div class="player-portrait-card shrink-0 p-3 flex flex-col items-center gap-1.5 w-[124px] sm:w-[136px]">
+    <div class="game-hand-row flex items-end gap-3 sm:gap-5 z-20 pt-1">
+      <div class="game-player-profile player-portrait-card shrink-0 p-3 flex flex-col items-center gap-1.5 w-[124px] sm:w-[136px]">
         <div id="player-avatar" class="player-avatar"><img src="assets/ui/avatar-default.svg" alt="Avatar pemain" class="w-full h-full object-cover block rounded-full" draggable="false" /></div>
         <div class="player-nameplate px-3 py-0.5 rounded-md text-xs font-black tracking-wider uppercase text-center">KAMU</div>
         <div class="flex items-center gap-1.5 text-[10px] font-mono">
@@ -280,7 +275,7 @@
         </div>
       </div>
 
-      <div class="flex-1 min-w-0 flex flex-col items-center">
+      <div class="game-hand-area flex-1 min-w-0 flex flex-col items-center">
         <div id="hand-hint" class="sr-only"></div>
         <div id="player-hand" class="w-full"></div>
       </div>
@@ -295,13 +290,14 @@
       </div>
     </div>
 
-    <!-- Alert Pergantian Environment -->
-    <div id="env-alert-banner" class="hidden fixed inset-x-0 top-24 z-40 pointer-events-none flex justify-center px-4">
-      <div class="bg-slate-950/95 border-2 border-cyan-400/60 rounded-2xl px-6 py-3 shadow-2xl text-center backdrop-blur-md">
-        <div class="text-[10px] font-mono uppercase tracking-widest text-slate-400">SYSTEM ENVIRONMENT SHIFT</div>
-        <div id="env-alert-title" class="text-xl sm:text-2xl font-black font-mono text-cyan-300 mt-0.5">ROUND ROBIN</div>
-        <div id="env-alert-desc" class="text-xs text-slate-300 mt-0.5">Batas waktu 5 detik per giliran.</div>
-      </div>
+    <!-- Visual pergantian environment -->
+    <div id="env-alert-banner" class="env-edge-fx hidden" aria-hidden="true">
+      <div class="env-edge-vignette"></div>
+      <div class="env-edge-frame"></div>
+      <span class="env-edge-corner env-edge-top-left"></span>
+      <span class="env-edge-corner env-edge-top-right"></span>
+      <span class="env-edge-corner env-edge-bottom-left"></span>
+      <span class="env-edge-corner env-edge-bottom-right"></span>
     </div>
 
     <!-- Spectator bar -->
@@ -391,23 +387,6 @@
       <h3 id="give-card-title" class="text-lg font-bold text-white">Pilih Kartu untuk Diberikan</h3>
       <p id="give-card-desc" class="text-xs text-slate-400 mt-1"></p>
       <div id="give-card-list" class="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[52vh] overflow-y-auto pr-1"></div>
-    </div>
-  </div>
-
-  <!-- MODAL: CURI KARTU (kombo) -->
-  <div id="modal-steal" class="hidden fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-3xl bg-slate-900/95 border border-amber-400/40 rounded-2xl p-5 sm:p-6 shadow-2xl animate-slide-up text-center">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-[11px] font-mono font-extrabold mb-2">KOMBO // CURI KARTU</div>
-      <div class="flex items-center justify-center gap-3 mb-3">
-        <img id="steal-player-avatar" src="assets/ui/avatar-default.svg" alt="" class="w-12 h-12 rounded-full object-cover border-2 border-amber-400/50 bg-slate-800 shadow-lg" draggable="false" />
-        <div class="min-w-0 text-left">
-          <p id="steal-player-role" class="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300"></p>
-          <p id="steal-player-name" class="max-w-[65vw] truncate text-sm font-bold text-white"></p>
-        </div>
-      </div>
-      <h3 id="steal-title" class="text-lg sm:text-xl font-black text-white"></h3>
-      <p id="steal-desc" class="text-xs text-slate-400 mt-1 mb-4"></p>
-      <div id="steal-cards" class="steal-cards"></div>
     </div>
   </div>
 
