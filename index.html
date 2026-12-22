@@ -211,6 +211,9 @@
       </div>
 
       <div class="flex items-center justify-end gap-2 sm:gap-3 shrink-0">
+        <button id="btn-menu-game" type="button" title="Kembali ke menu utama" class="h-9 px-3 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-xs font-semibold text-slate-100 transition backdrop-blur">
+          <span class="hidden sm:inline">Menu utama</span><span class="sm:hidden">Menu</span>
+        </button>
         <button id="btn-audio-toggle" title="Audio" class="w-9 h-9 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 shadow-md text-sm font-extrabold text-slate-100 flex items-center justify-center transition backdrop-blur" aria-pressed="false">
           <img id="audio-toggle-icon" src="assets/ui/icon-audio-off.svg" alt="Audio mati" class="w-4 h-4" draggable="false" />
         </button>
@@ -460,6 +463,26 @@
       <div class="flex gap-3">
         <button id="btn-play-again" class="flex-1 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm transition">Main Lagi</button>
         <button id="btn-back-setup" class="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition">Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PLAYER ELIMINATED -->
+  <div id="modal-eliminated" class="hidden fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" role="status" aria-live="polite">
+    <div class="w-full max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl p-7 shadow-2xl text-center animate-slide-up">
+      <h2 class="text-2xl font-extrabold text-white">Game Over</h2>
+      <p class="text-sm text-slate-300 mt-2">Kamu tereliminasi. Pertandingan tetap berjalan; sebentar lagi kamu masuk ke mode spectator.</p>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM RETURN TO MENU -->
+  <div id="modal-leave-confirm" class="hidden fixed inset-0 z-[70] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="leave-confirm-title">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl text-center animate-slide-up">
+      <h2 id="leave-confirm-title" class="text-xl font-extrabold text-white">Kembali ke menu utama?</h2>
+      <p class="text-sm text-slate-300 mt-2 mb-5">Kamu akan keluar dari pertandingan. Jika kamu host online, room akan ditutup.</p>
+      <div class="flex gap-3">
+        <button id="btn-cancel-leave-game" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition">Lanjut bermain</button>
+        <button id="btn-confirm-leave-game" type="button" class="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 font-extrabold text-sm transition">Keluar ke menu</button>
       </div>
     </div>
   </div>
