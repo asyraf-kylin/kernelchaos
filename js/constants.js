@@ -196,7 +196,23 @@ window.Game = window.Game || {};
     });
   };
 
-  G.run = (fn) => fn().catch((e) => {
-    if (!(e instanceof Aborted)) console.error(e);
-  });
+  G.run = (fn) => {
+    const state = G.runtime.state;
+    const wasBusy = state?.busy;
+    return Promise.resolve()
+      .then(fn)
+      .catch((e) => {
+        if (e instanceof Aborted) return;
+        console.error(e);
+        if (state && !wasBusy && G.runtime.state === state && !state.gameOver && state.busy) {
+          state.busy = false;
+          if (Array.isArray(state.selectedCardUids)) state.selectedCardUids = [];
+          try {
+            G.renderAll?.();
+          } catch (renderError) {
+            console.error(renderError);
+          }
+        }
+      });
+  };
 })();
