@@ -61,13 +61,13 @@ Untuk mencoba permainan lintas perangkat atau jaringan, gunakan hosting statis d
 
 ## Kartu dan aturan
 
-- **Kernel Panic:** kartu bahaya yang menyebabkan pemain kalah bila tidak memiliki Patch pada waktu yang tepat.
-- **Patch:** menyelamatkan pemain dari Kernel Panic.
-- **CONTINUE / DDOS / GIT LOG / REHASH / PULL REQUEST:** kartu aksi yang mengubah giliran, melihat kartu, mengocok dek, atau mengambil kartu dari lawan.
-- **FIREWALL:** membatalkan aksi yang sedang berjalan dan dapat dibalas oleh Firewall lain.
-- **BUG, COOKIE, PHISHING, SPAM:** kartu kombo yang dapat digunakan berpasangan untuk memilih satu kartu lawan secara tertutup, tanpa melihat isinya.
+- **KERNEL PANIC** mengeliminasi pemain yang menariknya tanpa **PATCH**.
+- Kartu aksi mencakup **CONTINUE**, **DDOS**, **GIT LOG**, **REHASH**, **PULL REQUEST**, **SUDO**, **STACK OVERFLOW**, dan **GARBAGE COLLECTOR**.
+- **FIREWALL** dan **SYSTEM ROLLBACK** dapat merespons efek tertentu; **TORVALDS** dan **TURING** memiliki aturan khusus.
+- **BUG**, **COOKIE**, **PHISHING**, dan **SPAM** digunakan sebagai pasangan untuk mengambil kartu lawan secara tertutup.
+- Environment mengubah aturan sementara, termasuk **ROUND ROBIN**, **FIFO / QUEUE**, dan **DEADLOCK**.
 
-Aturan lengkap tersedia di [Panduan Kernel Chaos.pdf](Panduan%20Kernel%20Chaos.pdf).
+Penjelasan kartu, alur permainan, dan seluruh environment tersedia di [Panduan Permainan Kernel Chaos](PANDUAN_PERMAINAN.md).
 
 ## Teknologi
 
@@ -95,6 +95,7 @@ Aturan lengkap tersedia di [Panduan Kernel Chaos.pdf](Panduan%20Kernel%20Chaos.p
 │   ├── tailwind-config.js
 │   └── ui.js            # Tampilan dan animasi
 ├── index.html
+├── PANDUAN_PERMAINAN.md
 ├── PANDUAN_KUSTOMISASI.md
 ├── PANDUAN_ASSET_STORY_AUDIO.md
 └── README.md
