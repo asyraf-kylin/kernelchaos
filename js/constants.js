@@ -94,6 +94,33 @@ window.Game = window.Game || {};
       dotColor: 'bg-rose-400',
       textColor: 'text-rose-300',
     },
+    ZOMBIE: {
+      id: 'ZOMBIE',
+      name: 'ZOMBIE PROCESS',
+      shortDesc: 'Tarik kartu dari dek juga membangkitkan 1 kartu acak dari discard pile.',
+      desc: 'Setiap kali pemain menarik kartu dari dek, 1 kartu acak dari tumpukan buangan (discard pile) ikut bangkit dan masuk ke tangan pemain.',
+      themeClass: 'is-zombie',
+      dotColor: 'bg-emerald-400',
+      textColor: 'text-emerald-300',
+    },
+    DEADLOCK: {
+      id: 'DEADLOCK',
+      name: 'DEADLOCK',
+      shortDesc: 'Kartu target & serangan antar-pemain terkunci sementara.',
+      desc: 'Resource antar-proses terkunci! Kartu yang menargetkan lawan (Pull Request, SUDO, Kombo, DDOS, Fork Bomb) tidak bisa dimainkan.',
+      themeClass: 'is-deadlock',
+      dotColor: 'bg-orange-400',
+      textColor: 'text-orange-300',
+    },
+    RACE_CONDITION: {
+      id: 'RACE_CONDITION',
+      name: 'RACE CONDITION',
+      shortDesc: '50% peluang efek kartu Action tertukar dengan kartu di discard pile.',
+      desc: 'Eksekusi tanpa sinkronisasi! Setiap kartu Action punya peluang 50% tertukar efeknya dengan kartu Action teratas di discard pile.',
+      themeClass: 'is-race',
+      dotColor: 'bg-yellow-400',
+      textColor: 'text-yellow-300',
+    },
   };
 
   G.COMBO_ANY_PAIR = false;

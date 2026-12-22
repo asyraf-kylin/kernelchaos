@@ -889,3 +889,16 @@ body.in-game {
 #player-hand .playing-card.is-fifo-head {
   box-shadow: 0 0 0 2px #c084fc, 0 12px 24px -6px rgba(192, 132, 252, 0.55);
 }
+
+.env-banner.is-zombie {
+  border-color: rgba(52, 211, 153, 0.65);
+  box-shadow: 0 0 24px rgba(52, 211, 153, 0.14);
+}
+.env-banner.is-deadlock {
+  border-color: rgba(249, 115, 22, 0.7);
+  box-shadow: 0 0 24px rgba(249, 115, 22, 0.16);
+}
+.env-banner.is-race {
+  border-color: rgba(250, 204, 21, 0.7);
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.16);
+}
