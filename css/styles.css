@@ -20,6 +20,26 @@ body {
 
 body.in-game {
   overflow: hidden;
+  background:
+    radial-gradient(ellipse 72% 60% at 50% 45%, var(--game-env-glow, rgba(34, 211, 238, .12)), transparent 72%),
+    radial-gradient(ellipse 48% 40% at 50% 100%, rgba(30, 41, 59, .32), transparent 76%),
+    linear-gradient(160deg, #080d19 0%, #020617 100%);
+}
+
+body.in-game[data-environment="ROUND_ROBIN"] {
+  --game-env-glow: rgba(245, 158, 11, .16);
+}
+
+body.in-game[data-environment="PRIORITY"] {
+  --game-env-glow: rgba(14, 165, 233, .17);
+}
+
+body.in-game[data-environment="FIFO"] {
+  --game-env-glow: rgba(168, 85, 247, .16);
+}
+
+body.in-game[data-environment="MEMORY_LEAK"] {
+  --game-env-glow: rgba(244, 63, 94, .16);
 }
 
 #main-header {

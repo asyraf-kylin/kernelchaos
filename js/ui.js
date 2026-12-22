@@ -326,6 +326,7 @@
     const envId = state?.env?.id || 'NORMAL';
     const envMeta = ENVIRONMENTS?.[envId] || ENVIRONMENTS?.NORMAL;
     if (!envMeta) return;
+    document.body.dataset.environment = envMeta.id;
 
     if (!state.gameOver && runtime.lastEnvId !== envId) {
       const isInitial = runtime.lastEnvId === null;
