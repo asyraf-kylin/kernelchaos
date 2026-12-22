@@ -316,6 +316,7 @@
 
   async function playComboPair(actorId, targetId, cardType) {
     const state = runtime.state;
+    const gameToken = runtime.gameToken;
     const actor = getPlayerById(actorId);
     const target = getPlayerById(targetId);
     if (!actor || !target || !actor.alive || !target.alive || target.id === actor.id) return false;
@@ -350,7 +351,21 @@
     }
 
     await G.cardFx('COMBO', { actorId, targetId });
-    const idx = Math.floor(Math.random() * target.hand.length);
+    const actorIsRemoteGuest = isOnline() && isHost() && !actor.isBot && actor.id !== localPlayerId();
+    const pickedIndex = actorIsRemoteGuest
+      ? await requestRemoteComboPick(actor, target.hand.length)
+      : actor.isBot
+        ? Math.floor(Math.random() * target.hand.length)
+        : await G.showStealPicker(target.hand.length);
+    if (gameToken !== runtime.gameToken || runtime.state !== state) return false;
+    if (!target.alive || target.hand.length === 0) {
+      state.busy = false;
+      renderAll();
+      return true;
+    }
+    const idx = Number.isInteger(pickedIndex) && pickedIndex >= 0 && pickedIndex < target.hand.length
+      ? pickedIndex
+      : Math.floor(Math.random() * target.hand.length);
     const stolen = target.hand[idx];
     if (!stolen) {
       state.busy = false;
@@ -1143,7 +1158,7 @@
           renderAll();
           const targetId = await chooseTargetModal(
             'Kombo 2 Kartu (Curi Kartu)',
-            `Pilih target untuk mengambil 1 kartu acak. Pasangan: ${CARD_TYPES[c1.type].name}.`
+            `Pilih target, lalu pilih 1 kartu tertutup. Pasangan: ${CARD_TYPES[c1.type].name}.`
           );
           state.selectedCardUids = [];
           if (targetId !== null) {
@@ -1790,6 +1805,34 @@
     });
   }
 
+  function requestRemoteComboPick(actorPlayer, cardCount) {
+    return new Promise((resolve) => {
+      if (!Number.isInteger(cardCount) || cardCount < 1) { resolve(null); return; }
+      const peer = G.online?.NET?.players?.find((p) => p.id === actorPlayer.id);
+      const fallback = () => Math.floor(Math.random() * cardCount);
+      if (!peer?.peerId) { resolve(fallback()); return; }
+
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      runtime._pendingReqs = runtime._pendingReqs || new Map();
+      runtime._pendingReqs.set(reqId, (payload) => {
+        const index = payload?.index;
+        resolve(Number.isInteger(index) && index >= 0 && index < cardCount ? index : fallback());
+      });
+      G.online.sendRequestToGuest(peer.peerId, {
+        reqId,
+        kind: 'combo-pick',
+        count: cardCount,
+      });
+      setTimeout(() => {
+        if (runtime._pendingReqs && runtime._pendingReqs.has(reqId)) {
+          runtime._pendingReqs.delete(reqId);
+          G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'combo-cancel' });
+          resolve(fallback());
+        }
+      }, 20000);
+    });
+  }
+
   function handleHostResponse(peerId, data) {
     const reqId = data.reqId;
     if (!reqId || !runtime._pendingReqs) return;
@@ -1805,6 +1848,10 @@
     }
     if (data.kind === 'nope-cancel') {
       G.resolveActiveNope(false);
+      return;
+    }
+    if (data.kind === 'combo-cancel') {
+      G.cancelStealPicker();
       return;
     }
     if (data.kind === 'favor-give') {
@@ -1823,6 +1870,12 @@
       const cards = Array.isArray(data.cards) ? data.cards : [];
       const uid = await G.showGarbagePicker(cards);
       G.online.sendResponse({ reqId: data.reqId, cardUid: uid });
+      return;
+    }
+    if (data.kind === 'combo-pick') {
+      const count = Number.isInteger(data.count) && data.count > 0 ? Math.min(data.count, 100) : 0;
+      const index = count ? await G.showStealPicker(count) : null;
+      G.online.sendResponse({ reqId: data.reqId, index });
       return;
     }
     if (data.kind === 'defuse-choice') {

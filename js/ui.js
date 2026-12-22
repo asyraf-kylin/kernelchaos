@@ -3,6 +3,7 @@
   const { $, ASSETS, CARD_TYPES, ENVIRONMENTS, assetUrl, runtime } = G;
   let botsRenderKey = '';
   let activeNopeResolver = null;
+  let activeStealResolver = null;
 
   function notify() {
   }
@@ -259,6 +260,7 @@
 
   function hideAllModals() {
     activeNopeResolver = null;
+    cancelStealPicker();
     clearNopeTimer();
     clearKpTimer();
     const banner = $('turn-banner');
@@ -277,6 +279,7 @@
       'modal-defuse',
       'modal-target',
       'modal-give-card',
+      'modal-steal',
       'modal-nope',
       'modal-rules',
       'modal-gameover',
@@ -943,6 +946,78 @@
     );
   }
 
+  function showStealPicker(cardCount) {
+    const count = Number.isInteger(cardCount) ? Math.min(cardCount, 100) : 0;
+    if (count < 1) return Promise.resolve(null);
+
+    const token = runtime.gameToken;
+    return new Promise((resolve, reject) => {
+      const modal = $('modal-steal');
+      const list = $('steal-cards');
+      if (!modal || !list) {
+        reject(new Error('Modal pemilihan kartu kombo tidak ditemukan.'));
+        return;
+      }
+
+      $('steal-title').textContent = 'Pilih kartu tertutup';
+      $('steal-desc').textContent = 'Isi kartu tidak terlihat.';
+      list.innerHTML = '';
+      list.classList.remove('locked');
+      let finished = false;
+      const finish = (index) => {
+        if (finished) return;
+        finished = true;
+        activeStealResolver = null;
+        modal.classList.add('hidden');
+        resolve(index);
+      };
+      activeStealResolver = finish;
+
+      for (let index = 0; index < count; index++) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'steal-card';
+        button.setAttribute('aria-label', `Pilih kartu tertutup ${index + 1}`);
+        const image = document.createElement('img');
+        image.src = assetUrl(ASSETS.cardBack);
+        image.alt = '';
+        image.draggable = false;
+        button.appendChild(image);
+        button.addEventListener('click', async () => {
+          if (list.classList.contains('locked')) return;
+          list.classList.add('locked');
+          button.classList.add('picked');
+          try {
+            await G.delay(180);
+            if (token !== runtime.gameToken) {
+              finish(null);
+              return;
+            }
+            finish(index);
+          } catch (error) {
+            if (!finished) {
+              finished = true;
+              activeStealResolver = null;
+              modal.classList.add('hidden');
+              reject(error);
+            }
+          }
+        });
+        list.appendChild(button);
+      }
+
+      modal.classList.remove('hidden');
+      list.querySelector('.steal-card')?.focus({ preventScroll: true });
+    });
+  }
+
+  function cancelStealPicker() {
+    if (!activeStealResolver) return;
+    const resolve = activeStealResolver;
+    activeStealResolver = null;
+    resolve(null);
+  }
+
   function resolveActiveNope(useIt) {
     if (typeof activeNopeResolver === 'function') {
       const fn = activeNopeResolver;
@@ -1199,6 +1274,8 @@
   G.cardFx = cardFx;
   G.showSudoPicker = showSudoPicker;
   G.showGarbagePicker = showGarbagePicker;
+  G.showStealPicker = showStealPicker;
+  G.cancelStealPicker = cancelStealPicker;
   G.notify = notify;
   G.triggerPlayerFx = triggerPlayerFx;
   G.clearPlayerFx = clearPlayerFx;

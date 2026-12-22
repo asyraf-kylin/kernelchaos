@@ -335,6 +335,15 @@
     </div>
   </div>
 
+  <!-- MODAL: PILIH KARTU KOMBO -->
+  <div id="modal-steal" class="hidden fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="steal-title">
+    <div class="w-full max-w-xl rounded-2xl border border-amber-400/30 bg-slate-900/95 p-4 sm:p-6 text-center shadow-2xl animate-slide-up">
+      <h3 id="steal-title" class="text-base sm:text-lg font-black text-white">Pilih kartu tertutup</h3>
+      <p id="steal-desc" class="mt-1 mb-3 text-xs text-slate-400">Isi kartu tidak terlihat.</p>
+      <div id="steal-cards" class="steal-cards" role="group" aria-label="Kartu tertutup"></div>
+    </div>
+  </div>
+
   <!-- MODAL: PEEK -->
   <div id="modal-peek" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-lg bg-slate-900 border border-cyan-500/40 rounded-2xl p-6 shadow-2xl animate-slide-up">
@@ -427,7 +436,7 @@
         </div>
         <div class="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5">
           <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300">Kombo</h4>
-          <p class="mt-1.5 text-xs text-slate-300 leading-relaxed">Pasangkan 2 kartu BUG, COOKIE, PHISHING, atau SPAM yang sama untuk mencuri 1 kartu acak dari lawan. Pilih target, lalu pilih kartu tertutup.</p>
+          <p class="mt-1.5 text-xs text-slate-300 leading-relaxed">Pasangkan 2 kartu yang sama, pilih lawan, lalu ambil 1 kartu tertutup tanpa melihat isinya.</p>
         </div>
       </div>
       <h4 class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">System Environments (Berganti tiap 8 turn)</h4>

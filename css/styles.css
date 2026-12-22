@@ -771,6 +771,55 @@ body.in-game {
 .mini-card-stack .mini-card:nth-child(2) { transform: translateX(0) rotate(0deg); }
 .mini-card-stack .mini-card:nth-child(3) { transform: translateX(8px) rotate(12deg); }
 
+/* Blind combo card choice */
+.steal-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 72px));
+  justify-content: center;
+  gap: 8px;
+  max-height: min(58vh, 390px);
+  overflow: auto;
+  padding: 6px;
+}
+
+.steal-card {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid rgba(148, 163, 184, .38);
+  border-radius: 8px;
+  background: #0f172a;
+  cursor: pointer;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+
+.steal-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.steal-card:hover,
+.steal-card:focus-visible {
+  transform: translateY(-4px);
+  border-color: #67e8f9;
+  box-shadow: 0 0 16px rgba(34, 211, 238, .28);
+  outline: none;
+}
+
+.steal-card.picked {
+  transform: translateY(-5px) scale(1.04);
+  border-color: #fbbf24;
+  box-shadow: 0 0 22px rgba(251, 191, 36, .44);
+}
+
+.steal-cards.locked .steal-card:not(.picked) {
+  opacity: .58;
+  pointer-events: none;
+}
+
 /* Deck & Discard */
 .draw-deck-stack {
   box-shadow:
