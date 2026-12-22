@@ -26,7 +26,8 @@
   } = G;
 
   const NEW_SPECIAL_TYPES = ['SUDO', 'FORK_BOMB', 'ROLLBACK', 'GARBAGE', 'TORVALDS', 'TURING'];
-  const ENV_IDS = Object.keys(ENVIRONMENTS).filter((id) => id !== 'NORMAL');
+  const DEADLOCK_LOCKED_TYPES = ['FAVOR', 'SUDO', 'ATTACK', 'FORK_BOMB'];
+  const ENV_IDS = Object.keys(ENVIRONMENTS);
 
   function pickRandomEnv(excludeId = null) {
     const pool = ENV_IDS.filter((id) => id !== excludeId);
@@ -45,6 +46,13 @@
   function getActiveEnvId() {
     return runtime.state?.env?.id || 'NORMAL';
   }
+
+  function isDeadlockLockedCard(card) {
+    if (!card || getActiveEnvId() !== 'DEADLOCK') return false;
+    const meta = CARD_TYPES[card.type];
+    return !!meta && (meta.category === 'combo' || DEADLOCK_LOCKED_TYPES.includes(card.type));
+  }
+  G.isDeadlockLockedCard = isDeadlockLockedCard;
 
   function chooseBotEnvironmentId() {
     const choices = Object.keys(ENVIRONMENTS).filter((id) => id !== getActiveEnvId());
@@ -139,6 +147,7 @@
         await delay(700);
         if (mode === 'reaction') return 'firewall';
         if (mode === 'patch') return 'patch';
+        if (getActiveEnvId() === 'DEADLOCK') return 'continue';
         const target = runtime.state.players.find((candidate) =>
           candidate.alive && candidate.id !== player.id && candidate.hand.length > 0
         );
@@ -444,6 +453,7 @@
     const target = getPlayerById(targetId);
     if (!actor || !target || !actor.alive || !target.alive || target.id === actor.id) return false;
     if (target.hand.length === 0 || !G.isComboType(cardType)) return false;
+    if (getActiveEnvId() === 'DEADLOCK') return false;
 
     const pairs = actor.hand.filter((c) => c.type === cardType).sort((a, b) => a.uid - b.uid);
     if (!virtualCard && pairs.length < 2) return false;
@@ -564,6 +574,11 @@
       return;
     }
 
+    if (isDeadlockLockedCard(card)) {
+      renderAll();
+      return;
+    }
+
     if (getActiveEnvId() === 'FIFO' && (cardMeta.category === 'action' || cardMeta.category === 'combo')) {
       const allowedUid = getFifoAllowedUid(player);
       if (allowedUid !== null && card.uid !== allowedUid) {
@@ -576,6 +591,7 @@
 
     let effectType = card.type;
     let environmentId = null;
+    let torvaldsCombo = null;
     if (card.type === 'TORVALDS') {
       renderAll();
       let parsed = null;
@@ -588,25 +604,50 @@
           return;
         }
         parsed = parseTorvaldsCommand(command, player);
-        if (!parsed) error = 'Perintah atau target tidak valid. Coba lagi.';
+        if (parsed && parsed.cardType && isDeadlockLockedCard({ type: parsed.cardType })) {
+          parsed = null;
+          error = 'DEADLOCK mengunci kartu target, serangan, dan kombo.';
+        }
+        if (!parsed && !error) error = 'Perintah atau target tidak valid. Coba lagi.';
       }
       if (parsed.kind === 'combo') {
-        state.busy = false;
-        const played = await playComboPair(playerId, parsed.targetId, parsed.cardType, card);
-        if (player.isBot && !state.gameOver) {
-          await delay(850);
-          await runBotTurnStep();
-        }
-        return played;
+        torvaldsCombo = parsed;
+        effectType = parsed.cardType;
+        forcedTargetId = parsed.targetId;
       }
       if (parsed.kind === 'environment') {
         effectType = 'TURING';
         environmentId = parsed.environmentId;
-      } else {
+      } else if (parsed.kind !== 'combo') {
         effectType = parsed.cardType;
         forcedTargetId = parsed.targetId;
       }
-    } else if (card.type === 'TURING') {
+    }
+
+    let raceSwapped = false;
+    if (getActiveEnvId() === 'RACE_CONDITION' && cardMeta.category === 'action') {
+      const topDiscardAction = [...state.discard].reverse()
+        .find((discarded) =>
+          CARD_TYPES[discarded.type]?.category === 'action' && discarded.type !== 'TORVALDS'
+        );
+      if (topDiscardAction && topDiscardAction.type !== effectType && Math.random() < 0.5) {
+        effectType = topDiscardAction.type;
+        raceSwapped = true;
+      }
+    }
+    if (raceSwapped) triggerPlayerFx(player.id, 'nope', 1400);
+
+    if (torvaldsCombo && !raceSwapped) {
+      state.busy = false;
+      const played = await playComboPair(playerId, torvaldsCombo.targetId, torvaldsCombo.cardType, card);
+      if (player.isBot && !state.gameOver) {
+        await delay(850);
+        await runBotTurnStep();
+      }
+      return played;
+    }
+
+    if (effectType === 'TURING' && environmentId === null) {
       renderAll();
       if (player.isBot) {
         environmentId = chooseBotEnvironmentId();
@@ -634,8 +675,8 @@
         targetId = forcedTargetId;
       } else if (player.id === localPlayerId()) {
         renderAll();
-        const modalTitle = card.type === 'SUDO' ? 'SUDO // ROOT ACCESS' : 'PULL REQUEST / FAVOR';
-        const modalDesc = card.type === 'SUDO'
+        const modalTitle = effectType === 'SUDO' ? 'SUDO // ROOT ACCESS' : 'PULL REQUEST / FAVOR';
+        const modalDesc = effectType === 'SUDO'
           ? 'Pilih lawan untuk mengambil 1 kartu pilihannya secara paksa (Kebal Firewall).'
           : 'Pilih lawan yang akan diminta 1 kartu. (Sesuai aturan: lawan memilih kartu apa yang diberikan.)';
         targetId = await chooseTargetModal(modalTitle, modalDesc);
@@ -669,9 +710,10 @@
     state.discard.push(card);
     renderAll();
 
+    const actionLabel = raceSwapped ? `${meta.name} (Race Condition)` : meta.name;
     const cancelled = effectType === 'SUDO'
       ? false
-      : await resolveNopeChain(player.id, meta.name, effectType, card);
+      : await resolveNopeChain(player.id, actionLabel, effectType, card);
 
     if (cancelled) {
       state.busy = false;
@@ -1166,11 +1208,31 @@
     }
   }
 
+  async function reviveZombieCardFromDiscard(player) {
+    const state = runtime.state;
+    if (!player?.alive || getActiveEnvId() !== 'ZOMBIE') return;
+    const candidates = state.discard
+      .map((card, index) => ({ card, index }))
+      .filter(({ card }) => card && card.type !== 'KERNEL_PANIC');
+    if (!candidates.length) return;
+
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    const [revived] = state.discard.splice(picked.index, 1);
+    if (!revived) return;
+
+    triggerPlayerFx(player.id, 'defuse', 1200);
+    if (G.animateCardDraw) await G.animateCardDraw(revived.type, player.id);
+    player.hand.push(revived);
+    renderAll();
+    await delay(250);
+  }
+
   async function drawCardForPlayer(playerId) {
     const state = runtime.state;
     const player = getPlayerById(playerId);
 
     if (state.deck.length === 0) {
+      await reviveZombieCardFromDiscard(player);
       await endSingleTurn();
       return;
     }
@@ -1197,6 +1259,7 @@
       return;
     }
 
+    await reviveZombieCardFromDiscard(player);
     await endSingleTurn();
   }
 
@@ -1316,7 +1379,8 @@
     const fifoUid = getActiveEnvId() === 'FIFO' ? getFifoAllowedUid(bot) : null;
     const canPlayCard = (c) =>
       (fifoUid === null || c.uid === fifoUid) &&
-      !(bot.forkLocked && CARD_TYPES[c.type]?.category === 'action');
+      !(bot.forkLocked && CARD_TYPES[c.type]?.category === 'action') &&
+      !isDeadlockLockedCard(c);
 
     if (bot.knownTop === 'KERNEL_PANIC') {
       const escapeCard =
@@ -1359,7 +1423,7 @@
       return;
     }
 
-    const pair = findComboPair(bot.hand, fifoUid);
+    const pair = getActiveEnvId() === 'DEADLOCK' ? null : findComboPair(bot.hand, fifoUid);
     if (pair && targets.length > 0 && Math.random() < 0.45) {
       const target = targets[Math.floor(Math.random() * targets.length)];
       await playComboPair(bot.id, target.id, pair[0].type);
@@ -1409,6 +1473,8 @@
       return;
     }
 
+    if (isDeadlockLockedCard(card)) return;
+
     if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
       const allowedUid = getFifoAllowedUid(me);
       if (allowedUid !== null && card.uid !== allowedUid) return;
@@ -1456,7 +1522,7 @@
       return;
     }
 
-    if (card.type === 'FAVOR' || card.type === 'SUDO') {
+    if ((card.type === 'FAVOR' || card.type === 'SUDO') && getActiveEnvId() !== 'RACE_CONDITION') {
       state.selectedCardUids = [];
       run(async () => {
         state.busy = true; renderAll();
@@ -1550,6 +1616,7 @@
 
     if (meta.category === 'defuse' || meta.category === 'nope') return;
     if (me.forkLocked && meta.category === 'action') return;
+    if (isDeadlockLockedCard(card)) return;
     if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
       const allowedUid = getFifoAllowedUid(me);
       if (allowedUid !== null && card.uid !== allowedUid) return;
@@ -1566,7 +1633,7 @@
       return;
     }
 
-    if (card.type === 'FAVOR' || card.type === 'SUDO') {
+    if ((card.type === 'FAVOR' || card.type === 'SUDO') && getActiveEnvId() !== 'RACE_CONDITION') {
       state.selectedCardUids = [];
       run(async () => {
         state.busy = true; renderAll();
@@ -1598,6 +1665,7 @@
     if (!card) return;
     const meta = CARD_TYPES[card.type];
     if (me.forkLocked && meta.category === 'action') return;
+    if (isDeadlockLockedCard(card)) return;
     if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
       const allowedUid = getFifoAllowedUid(me);
       if (allowedUid !== null && card.uid !== allowedUid) return;

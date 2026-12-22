@@ -108,6 +108,33 @@ window.Game = window.Game || {};
       dotColor: 'bg-rose-400',
       textColor: 'text-rose-300',
     },
+    ZOMBIE: {
+      id: 'ZOMBIE',
+      name: 'ZOMBIE PROCESS',
+      shortDesc: 'Tarik kartu dari dek juga membangkitkan 1 kartu acak dari discard pile.',
+      desc: 'Setiap kali pemain menarik kartu, 1 kartu acak non-Kernel Panic dari discard pile ikut bangkit ke tangan.',
+      themeClass: 'is-zombie',
+      dotColor: 'bg-emerald-400',
+      textColor: 'text-emerald-300',
+    },
+    DEADLOCK: {
+      id: 'DEADLOCK',
+      name: 'DEADLOCK',
+      shortDesc: 'Kartu target, serangan, dan kombo terkunci sementara.',
+      desc: 'Pull Request, SUDO, DDOS, Stack Overflow, dan semua kartu kombo tidak dapat dimainkan.',
+      themeClass: 'is-deadlock',
+      dotColor: 'bg-orange-400',
+      textColor: 'text-orange-300',
+    },
+    RACE_CONDITION: {
+      id: 'RACE_CONDITION',
+      name: 'RACE CONDITION',
+      shortDesc: 'Efek kartu Action berpeluang 50% tertukar dengan Action teratas di discard.',
+      desc: 'Saat kartu Action dimainkan, ada peluang 50% efeknya tertukar dengan kartu Action teratas di discard pile.',
+      themeClass: 'is-race',
+      dotColor: 'bg-yellow-400',
+      textColor: 'text-yellow-300',
+    },
   };
 
   G.COMBO_ANY_PAIR = false;

@@ -682,10 +682,11 @@
         TURING: 'is-rare rare-turing',
       }[card.type] || '';
       const lockedByFork = !!(player.forkLocked && meta.category === 'action');
+      const lockedByDeadlock = !!(G.isDeadlockLockedCard && G.isDeadlockLockedCard(card));
       const isQueueable = meta.category === 'action' || meta.category === 'combo';
       const lockedByFifo = !!(isFifo && isQueueable && fifoAllowedUid !== null && card.uid !== fifoAllowedUid);
       const isFifoHead = !!(isFifo && isQueueable && fifoAllowedUid !== null && card.uid === fifoAllowedUid);
-      const canPlayCard = isMyTurn && !lockedByFork && !lockedByFifo;
+      const canPlayCard = isMyTurn && !lockedByFork && !lockedByDeadlock && !lockedByFifo;
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -694,6 +695,8 @@
       btn.draggable = canPlayCard;
       btn.title = lockedByFork
         ? `${meta.name} — Terkunci oleh Stack Overflow! Kamu wajib menarik kartu.`
+        : lockedByDeadlock
+        ? `${meta.name} — Terkunci oleh DEADLOCK! Kartu target & serangan antar-pemain dinonaktifkan sementara.`
         : lockedByFifo
         ? `${meta.name} — Terkunci oleh FIFO / Queue! Mainkan kartu Action/Combo paling kiri dulu.`
         : `${meta.name} — ${meta.desc}`;

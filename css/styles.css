@@ -1680,6 +1680,18 @@ body[data-environment="MEMORY_LEAK"] #game-screen {
   border-color: rgba(251, 113, 133, 0.7);
   box-shadow: 0 0 24px rgba(251, 113, 133, 0.18);
 }
+.env-banner.is-zombie {
+  border-color: rgba(52, 211, 153, 0.65);
+  box-shadow: 0 0 24px rgba(52, 211, 153, 0.14);
+}
+.env-banner.is-deadlock {
+  border-color: rgba(249, 115, 22, 0.7);
+  box-shadow: 0 0 24px rgba(249, 115, 22, 0.16);
+}
+.env-banner.is-race {
+  border-color: rgba(250, 204, 21, 0.7);
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.16);
+}
 
 #player-hand .playing-card.is-fifo-locked {
   filter: grayscale(0.75) brightness(0.65) drop-shadow(0 8px 12px rgba(0, 0, 0, 0.45));
