@@ -52,6 +52,9 @@
 
   function getFxStatusMeta(player, isTurn) {
     if (!player.alive) return { text: 'TERELIMINASI', color: 'text-rose-600' };
+    if (runtime.state?.torvaldsTypingPlayerId === player.id) {
+      return { text: 'MENGETIK CLI...', color: 'text-emerald-300 font-extrabold animate-pulse' };
+    }
     if (player.panicPending || runtime.playerFx[player.id] === 'panic') {
       return { text: 'KERNEL PANIC!', color: 'text-rose-600 font-extrabold' };
     }
@@ -67,7 +70,8 @@
 
   function createFallback(label, file) {
     const d = document.createElement('div');
-    d.className = 'absolute inset-0 flex flex-col items-center justify-center text-center p-2 border-2 border-dashed border-slate-600 bg-slate-900';
+    d.className = 'flex w-full flex-col items-center justify-center text-center p-2 border-2 border-dashed border-slate-600 bg-slate-900';
+    d.style.aspectRatio = '5 / 7';
     d.innerHTML =
       '<span class="text-[11px] font-bold text-slate-200 leading-tight"></span>' +
       '<span class="mt-1 text-[9px] font-mono text-slate-500 break-all"></span>';
@@ -111,6 +115,10 @@
     const start = from.getBoundingClientRect();
     const end = to.getBoundingClientRect();
     const card = document.createElement('img');
+    card.onerror = () => {
+      card.onerror = null;
+      card.src = assetUrl(ASSETS.cardBack);
+    };
     const recipient = runtime.state?.players?.find((player) => player.id === toPlayerId);
     const reveal = !!CARD_TYPES[typeId] && (
       fromPlayerId === localPlayerId() ||
@@ -153,6 +161,10 @@
     const start = deck.getBoundingClientRect();
     const end = target.getBoundingClientRect();
     const card = document.createElement('img');
+    card.onerror = () => {
+      card.onerror = null;
+      card.src = assetUrl(ASSETS.cardBack);
+    };
     const reveal = playerId === localPlayerId();
     card.src = assetUrl(reveal ? ASSETS.cards[typeId] : ASSETS.cardBack);
     card.alt = reveal ? (CARD_TYPES[typeId]?.name || 'Kartu') : 'Kartu tertutup';
@@ -283,6 +295,8 @@
       'modal-peek',
       'modal-defuse',
       'modal-target',
+      'modal-torvalds',
+      'modal-turing',
       'modal-give-card',
       'modal-steal',
       'modal-nope',
@@ -326,6 +340,7 @@
     const envId = state?.env?.id || 'NORMAL';
     const envMeta = ENVIRONMENTS?.[envId] || ENVIRONMENTS?.NORMAL;
     if (!envMeta) return;
+    document.body.dataset.environment = envMeta.id;
 
     if (!state.gameOver && runtime.lastEnvId !== envId) {
       const isInitial = runtime.lastEnvId === null;
@@ -386,6 +401,7 @@
     const key = JSON.stringify({
       current: state.players[state.currentPlayerIdx]?.id,
       gameOver: state.gameOver,
+      torvaldsTypingPlayerId: state.torvaldsTypingPlayerId ?? null,
       bots: bots.map((bot) => [bot.id, bot.name, bot.alive, bot.hand.length, bot.avatarUrl || '', !!bot.panicPending, !!bot.forkLocked, runtime.playerFx[bot.id] || '']),
     });
     if (key === botsRenderKey) return;
@@ -620,11 +636,12 @@
 
     const spectating = !player.alive && !state.gameOver;
     const isPanicking = player.alive && (player.panicPending || runtime.playerFx[player.id] === 'panic');
+    const isTorvaldsTyping = state.torvaldsTypingPlayerId === player.id;
     $('player-status-badge').textContent = player.alive
-      ? (isPanicking ? 'KERNEL PANIC!' : (player.forkLocked ? 'STACK OVERFLOW' : 'ONLINE'))
+      ? (isTorvaldsTyping ? 'MENGETIK CLI...' : (isPanicking ? 'KERNEL PANIC!' : (player.forkLocked ? 'STACK OVERFLOW' : 'ONLINE')))
       : (spectating ? 'SPECTATOR' : 'ELIMINASI');
     $('player-status-badge').className = player.alive
-      ? (isPanicking ? 'font-bold text-rose-400' : (player.forkLocked ? 'font-bold text-amber-400' : 'font-bold text-emerald-400'))
+      ? (isTorvaldsTyping ? 'font-bold text-emerald-300 animate-pulse' : (isPanicking ? 'font-bold text-rose-400' : (player.forkLocked ? 'font-bold text-amber-400' : 'font-bold text-emerald-400')))
       : (spectating ? 'font-bold text-amber-400' : 'font-bold text-rose-400');
 
     const countEl = $('player-card-count');
@@ -661,6 +678,8 @@
         GARBAGE: 'is-rare rare-garbage',
         FORK_BOMB: 'is-rare rare-stack-overflow',
         ROLLBACK: 'is-rare rare-rollback',
+        TORVALDS: 'is-rare rare-torvalds',
+        TURING: 'is-rare rare-turing',
       }[card.type] || '';
       const lockedByFork = !!(player.forkLocked && meta.category === 'action');
       const lockedByDeadlock = !!(G.isDeadlockLockedCard && G.isDeadlockLockedCard(card));
@@ -675,7 +694,7 @@
       btn.dataset.type = card.type;
       btn.draggable = canPlayCard;
       btn.title = lockedByFork
-        ? `${meta.name} — Terkunci oleh Fork Bomb! Kamu wajib menarik kartu.`
+        ? `${meta.name} — Terkunci oleh Stack Overflow! Kamu wajib menarik kartu.`
         : lockedByDeadlock
         ? `${meta.name} — Terkunci oleh DEADLOCK! Kartu target & serangan antar-pemain dinonaktifkan sementara.`
         : lockedByFifo
@@ -713,13 +732,14 @@
     updateSelectionButtons();
   }
 
-  function askHumanDefuse(hasDefuse) {
+  function askHumanDefuse(hasDefuse, hasTorvalds = false) {
     return new Promise((resolve) => {
       const modal = $('modal-kp-countdown');
       const preview = $('kp-card-preview');
       const countdownEl = $('kp-countdown');
       const bar = $('kp-countdown-bar');
       const useBtn = $('btn-use-defuse');
+      const torvaldsBtn = $('btn-use-torvalds-defuse');
       const acceptBtn = $('btn-accept-panic');
       const descEl = $('kp-countdown-desc');
 
@@ -727,38 +747,165 @@
       preview.appendChild(createCardFace('KERNEL_PANIC', 'w-full'));
 
       useBtn.disabled = !hasDefuse;
+      torvaldsBtn.disabled = !hasTorvalds;
       if (hasDefuse) {
         useBtn.textContent = 'Gunakan PATCH';
-        descEl.innerHTML = 'Kamu punya <strong>10 detik</strong> untuk memakai kartu <strong>PATCH</strong>!';
       } else {
         useBtn.textContent = 'Tidak Punya PATCH';
+      }
+      if (hasDefuse || hasTorvalds) {
+        descEl.innerHTML = `Kamu punya <strong>10 detik</strong> untuk memakai ${[
+          hasDefuse ? 'kartu <strong>PATCH</strong>' : '',
+          hasTorvalds ? 'TORVALDS dengan perintah <strong>patch</strong>' : '',
+        ].filter(Boolean).join(' atau ')}!`;
+      } else {
         descEl.innerHTML = 'Kamu tidak punya kartu <strong>PATCH</strong>!';
       }
 
       const totalMs = 10000;
       let remainingMs = totalMs;
+      let completed = false;
       countdownEl.textContent = '10';
       bar.style.width = '100%';
       modal.classList.remove('hidden');
 
-      const cleanup = (usedDefuse) => {
+      const cleanup = (cardType) => {
+        if (completed) return;
+        completed = true;
         clearKpTimer();
         modal.classList.add('hidden');
         useBtn.onclick = null;
+        torvaldsBtn.onclick = null;
         acceptBtn.onclick = null;
-        resolve(usedDefuse);
+        resolve(cardType);
       };
 
-      useBtn.onclick = () => { if (hasDefuse) cleanup(true); };
-      acceptBtn.onclick = () => cleanup(false);
+      const startTimer = () => {
+        clearKpTimer();
+        runtime.kpTimerId = setInterval(() => {
+          remainingMs -= 100;
+          bar.style.width = `${Math.max(0, (remainingMs / totalMs) * 100)}%`;
+          countdownEl.textContent = String(Math.max(0, Math.ceil(remainingMs / 1000)));
+          if (remainingMs <= 0) cleanup(null);
+        }, 100);
+      };
 
-      clearKpTimer();
-      runtime.kpTimerId = setInterval(() => {
-        remainingMs -= 100;
-        bar.style.width = `${Math.max(0, (remainingMs / totalMs) * 100)}%`;
-        countdownEl.textContent = String(Math.max(0, Math.ceil(remainingMs / 1000)));
-        if (remainingMs <= 0) cleanup(false);
-      }, 100);
+      useBtn.onclick = () => { if (hasDefuse) cleanup('DEFUSE'); };
+      torvaldsBtn.onclick = async () => {
+        if (!hasTorvalds) return;
+        clearKpTimer();
+        modal.classList.add('hidden');
+        let valid = false;
+        let cancelled = false;
+        let error = '';
+        while (!valid && !cancelled) {
+          const command = await showTorvaldsTerminal({ mode: 'patch', error });
+          cancelled = command === null;
+          valid = command?.trim().toLowerCase() === 'patch';
+          if (!valid && !cancelled) error = 'Perintah valid: patch.';
+        }
+        if (valid) cleanup('TORVALDS');
+        else if (!completed) {
+          modal.classList.remove('hidden');
+          startTimer();
+        }
+      };
+      acceptBtn.onclick = () => cleanup(null);
+      startTimer();
+    });
+  }
+
+  function showTorvaldsTerminal({ mode = 'turn', error = '' } = {}) {
+    return new Promise((resolve) => {
+      const state = runtime.state;
+      const typingPlayerId = runtime.myPlayerId ?? 0;
+      if (state) {
+        state.torvaldsTypingPlayerId = typingPlayerId;
+        renderAll();
+      }
+      if (runtime.activeGuestRequestId && runtime.mode === 'online-guest') {
+        G.online?.sendResponse({ reqId: runtime.activeGuestRequestId, status: 'torvalds-typing' });
+      }
+      const modal = $('modal-torvalds');
+      const form = $('torvalds-form');
+      const input = $('torvalds-command');
+      const context = $('torvalds-context');
+      const help = $('torvalds-help');
+      const errorEl = $('torvalds-error');
+      const targetNames = runtime.state?.players
+        ?.filter((player) => player.alive && player.id !== runtime.myPlayerId)
+        .map((player) => `${player.name} (id: ${player.id})`) || [];
+      const helpByMode = {
+        turn: [
+          'continue | ddos | git-log | rehash',
+          'pull-request <target> | sudo <target>',
+          'stack-overflow | garbage-collector',
+          'steal <target> | bug <target> | cookie <target> | phishing <target> | spam <target>',
+          `env|turing <${Object.keys(ENVIRONMENTS).join('|')}>`,
+        ].join('\n'),
+        reaction: 'firewall | rollback',
+        patch: 'patch',
+      };
+      const contextByMode = {
+        turn: 'Perintah valid menjalankan efek kartu melalui aturan game. Terminal ini bukan shell komputer.',
+        reaction: 'Pilih efek reaksi yang ingin dijalankan untuk aksi ini.',
+        patch: 'Ketik patch untuk menyelamatkan diri dari Kernel Panic.',
+      };
+      context.textContent = `${contextByMode[mode] || contextByMode.turn}${targetNames.length ? ` Target: ${targetNames.join(', ')}.` : ''}`;
+      help.textContent = helpByMode[mode] || helpByMode.turn;
+      errorEl.textContent = error;
+      input.value = '';
+      modal.classList.remove('hidden');
+
+      const finish = (command) => {
+        modal.classList.add('hidden');
+        form.onsubmit = null;
+        $('btn-cancel-torvalds').onclick = null;
+        if (state === runtime.state && state?.torvaldsTypingPlayerId === typingPlayerId) {
+          state.torvaldsTypingPlayerId = null;
+          renderAll();
+        }
+        if (runtime.activeGuestRequestId && runtime.mode === 'online-guest') {
+          G.online?.sendResponse({ reqId: runtime.activeGuestRequestId, status: 'torvalds-done' });
+        }
+        resolve(command);
+      };
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        finish(input.value.trim());
+      };
+      $('btn-cancel-torvalds').onclick = () => finish(null);
+      input.focus({ preventScroll: true });
+    });
+  }
+
+  function chooseEnvironment() {
+    return new Promise((resolve) => {
+      const modal = $('modal-turing');
+      const list = $('turing-environment-list');
+      list.replaceChildren();
+      Object.values(ENVIRONMENTS).forEach((env) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'w-full rounded-xl border border-slate-700 bg-slate-950/70 px-3 py-2.5 text-left transition hover:border-sky-400 hover:bg-sky-400/10';
+        const name = document.createElement('span');
+        name.className = `block text-xs font-black font-mono ${env.textColor}`;
+        name.textContent = env.name;
+        const description = document.createElement('span');
+        description.className = 'mt-1 block text-[10px] leading-relaxed text-slate-400';
+        description.textContent = env.shortDesc;
+        button.append(name, description);
+        button.onclick = () => finish(env.id);
+        list.appendChild(button);
+      });
+      modal.classList.remove('hidden');
+      $('btn-cancel-turing').onclick = () => finish(null);
+
+      function finish(environmentId) {
+        modal.classList.add('hidden');
+        $('btn-cancel-turing').onclick = null;
+        resolve(environmentId);
+      }
     });
   }
 
@@ -1010,6 +1157,10 @@
         button.innerHTML = '<span class="steal-inner"><img class="steal-back" alt="" draggable="false"><img class="steal-face" alt="" draggable="false"></span>';
         const back = button.querySelector('.steal-back');
         const face = button.querySelector('.steal-face');
+        face.onerror = () => {
+          face.onerror = null;
+          face.src = assetUrl(ASSETS.cardBack);
+        };
         back.src = assetUrl(ASSETS.cardBack);
         face.src = assetUrl(ASSETS.cardBack);
         button.addEventListener('click', () => {
@@ -1089,46 +1240,89 @@
     resolve(null);
   }
 
-  function resolveActiveNope(useIt) {
+  function resolveActiveNope(reactionType) {
     if (typeof activeNopeResolver === 'function') {
       const fn = activeNopeResolver;
       activeNopeResolver = null;
-      fn(useIt);
+      fn(typeof reactionType === 'string'
+        ? { cardType: reactionType, reactionType }
+        : reactionType);
     }
   }
 
-  function askHumanNope(description) {
+  function askHumanNope(description, choices = []) {
     return new Promise((resolve) => {
       const modal = $('modal-nope');
       const progress = $('nope-progress');
       const countdown = $('nope-countdown');
+      const firewallBtn = $('btn-use-nope');
+      const rollbackBtn = $('btn-use-rollback');
+      const torvaldsBtn = $('btn-use-torvalds-nope');
       $('nope-action-desc').textContent = description;
+      firewallBtn.disabled = !choices.includes('NOPE');
+      rollbackBtn.disabled = !choices.includes('ROLLBACK');
+      torvaldsBtn.disabled = !choices.includes('TORVALDS');
       modal.classList.remove('hidden');
 
       let remainingMs = 3000;
+      let completed = false;
       progress.style.width = '100%';
       countdown.textContent = '3';
 
       const cleanup = (result) => {
+        if (completed) return;
+        completed = true;
         activeNopeResolver = null;
         clearNopeTimer();
         modal.classList.add('hidden');
-        $('btn-use-nope').onclick = null;
+        firewallBtn.onclick = null;
+        rollbackBtn.onclick = null;
+        torvaldsBtn.onclick = null;
         $('btn-skip-nope').onclick = null;
         resolve(result);
       };
 
       activeNopeResolver = cleanup;
-      $('btn-use-nope').onclick = () => cleanup(true);
-      $('btn-skip-nope').onclick = () => cleanup(false);
+      firewallBtn.onclick = () => {
+        if (choices.includes('NOPE')) cleanup({ cardType: 'NOPE', reactionType: 'NOPE' });
+      };
+      rollbackBtn.onclick = () => {
+        if (choices.includes('ROLLBACK')) cleanup({ cardType: 'ROLLBACK', reactionType: 'ROLLBACK' });
+      };
+      torvaldsBtn.onclick = async () => {
+        if (!choices.includes('TORVALDS')) return;
+        clearNopeTimer();
+        modal.classList.add('hidden');
+        let reactionType = null;
+        let cancelled = false;
+        let error = '';
+        while (!reactionType && !cancelled) {
+          const command = await showTorvaldsTerminal({ mode: 'reaction', error });
+          const normalized = command?.trim().toLowerCase();
+          cancelled = command === null;
+          if (normalized === 'firewall' || normalized === 'nope') reactionType = 'NOPE';
+          else if (normalized === 'rollback' || normalized === 'system-rollback') reactionType = 'ROLLBACK';
+          else if (!cancelled) error = 'Perintah valid: firewall atau rollback.';
+        }
+        if (reactionType) {
+          cleanup({ cardType: 'TORVALDS', reactionType });
+        } else if (!completed) {
+          modal.classList.remove('hidden');
+          startTimer();
+        }
+      };
+      $('btn-skip-nope').onclick = () => cleanup(null);
 
-      clearNopeTimer();
-      runtime.nopeTimerId = setInterval(() => {
-        remainingMs -= 100;
-        progress.style.width = `${Math.max(0, (remainingMs / 3000) * 100)}%`;
-        countdown.textContent = Math.max(0, Math.ceil(remainingMs / 1000));
-        if (remainingMs <= 0) cleanup(false);
-      }, 100);
+      const startTimer = () => {
+        clearNopeTimer();
+        runtime.nopeTimerId = setInterval(() => {
+          remainingMs -= 100;
+          progress.style.width = `${Math.max(0, (remainingMs / 3000) * 100)}%`;
+          countdown.textContent = Math.max(0, Math.ceil(remainingMs / 1000));
+          if (remainingMs <= 0) cleanup(null);
+        }, 100);
+      };
+      startTimer();
     });
   }
 
@@ -1143,28 +1337,36 @@
     PEEK: `<svg viewBox="0 0 100 100" class="fx-icon"><circle cx="44" cy="44" r="24" fill="rgba(169,139,255,0.28)" stroke="#fff" stroke-width="6"/><line x1="62" y1="62" x2="86" y2="86" stroke="#a98bff" stroke-width="10" stroke-linecap="round"/><circle cx="36" cy="36" r="5" fill="#fff"/></svg>`,
     SHUFFLE: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M22 34 H44 L62 66 H80" fill="none" stroke="#8c9bff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M72 56 L84 66 L72 76" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 66 H44 L62 34 H80" fill="none" stroke="#3fe3ff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M72 24 L84 34 L72 44" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     FAVOR: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M18 36 H72 M60 24 L74 36 L60 48" fill="none" stroke="#3fe0c0" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M82 64 H28 M40 52 L26 64 L40 76" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    NOPE: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M50 8 L86 24 V52 C86 72 68 86 50 94 C32 86 14 72 14 52 V24 Z" fill="#4c1d95" stroke="#b07bff" stroke-width="6"/><path d="M34 36 L66 68 M66 36 L34 68" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>`,
+    NOPE: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M50 8 L86 24 V52 C86 72 68 86 50 94 C32 86 14 72 14 52 V24 Z" fill="#164e63" stroke="#22d3ee" stroke-width="6"/><path d="M34 36 L66 68 M66 36 L34 68" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>`,
     COMBO: `<svg viewBox="0 0 100 100" class="fx-icon"><rect x="14" y="24" width="42" height="58" rx="6" fill="#0f766e" stroke="#fff" stroke-width="4"/><rect x="44" y="16" width="42" height="58" rx="6" fill="#14b8a6" stroke="#fff" stroke-width="4"/><path d="M22 48h17m-7-8 8 8-8 8m46 4H61m7-8-8 8 8 8" fill="none" stroke="#fef08a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    SUDO: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M20 72 L14 34 L38 50 L50 24 L62 50 L86 34 L80 72 Z" fill="#fbbf24" stroke="#ef4444" stroke-width="5" stroke-linejoin="round"/></svg>`,
+    SUDO: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M20 72 L14 34 L38 50 L50 24 L62 50 L86 34 L80 72 Z" fill="#fbbf24" stroke="#f59e0b" stroke-width="5" stroke-linejoin="round"/></svg>`,
     FORK_BOMB: `<svg viewBox="0 0 100 100" class="fx-icon"><rect x="24" y="62" width="52" height="18" rx="4" fill="#f97316" stroke="#fff" stroke-width="4"/><rect x="30" y="40" width="40" height="18" rx="4" fill="#fb923c" stroke="#fff" stroke-width="4"/><rect x="36" y="18" width="28" height="18" rx="4" fill="#22d3ee" stroke="#fff" stroke-width="4"/><path d="M50 16V4m-8 8 8-8 8 8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     ROLLBACK: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M30 44 A24 24 0 1 1 34 68" fill="none" stroke="#22d3ee" stroke-width="9" stroke-linecap="round"/><path d="M20 30 L28 48 L46 40" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     GARBAGE: `<svg viewBox="0 0 100 100" class="fx-icon"><rect x="30" y="34" width="40" height="48" rx="6" fill="#a855f7" stroke="#fff" stroke-width="5"/><path d="M24 34 H76 M42 24 H58" stroke="#e9d5ff" stroke-width="6" stroke-linecap="round"/></svg>`,
+    TORVALDS: `<svg viewBox="0 0 100 100" class="fx-icon"><rect x="12" y="18" width="76" height="64" rx="8" fill="#052e16" stroke="#4ade80" stroke-width="6"/><path d="M28 42 L42 50 L28 58 M50 60 H72" fill="none" stroke="#dcfce7" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    TURING: `<svg viewBox="0 0 100 100" class="fx-icon"><circle cx="50" cy="50" r="36" fill="#075985" stroke="#7dd3fc" stroke-width="6"/><path d="M50 24 V50 L69 62" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 50 H8 M92 50 H80" stroke="#e0f2fe" stroke-width="5" stroke-linecap="round"/></svg>`,
   };
 
   const FX_META = {
     KERNEL_PANIC: { color: '#ff4d5e', shake: true, wait: 600 },
     DEFUSE:       { color: '#47e39a', wait: 700 },
     SKIP:         { color: '#3fe3ff', streaks: true, wait: 600 },
-    ATTACK:       { color: '#ff9d2e', shake: true, wait: 800 },
+    ATTACK:       { color: '#fbbf24', shake: true, wait: 800 },
     PEEK:         { color: '#a98bff', wait: 750 },
     SHUFFLE:      { color: '#8c9bff', wait: 950 },
     FAVOR:        { color: '#3fe0c0', wait: 800 },
-    NOPE:         { color: '#b07bff', shake: true, wait: 750 },
+    NOPE:         { color: '#22d3ee', shake: true, wait: 750 },
+    BUG:          { color: '#a3e635', streaks: true, wait: 950 },
+    COOKIE:       { color: '#fb923c', streaks: true, wait: 950 },
+    PHISHING:     { color: '#f472b6', streaks: true, wait: 950 },
+    SPAM:         { color: '#e879f9', streaks: true, wait: 950 },
     COMBO:        { color: '#ffd84a', streaks: true, wait: 950 },
-    SUDO:         { color: '#ef4444', shake: true, wait: 850 },
-    FORK_BOMB:    { color: '#22d3ee', streaks: true, wait: 800 },
+    SUDO:         { color: '#fbbf24', shake: true, wait: 850 },
+    FORK_BOMB:    { color: '#f59e0b', streaks: true, wait: 800 },
     ROLLBACK:     { color: '#22d3ee', streaks: true, wait: 750 },
     GARBAGE:      { color: '#a855f7', wait: 750 },
+    TORVALDS:     { color: '#d6aa59', accent: '#4ade80', wait: 1100 },
+    TURING:       { color: '#d6aa59', accent: '#38bdf8', wait: 1200 },
   };
 
   const fxMeta = (type) => FX_META[type] || FX_META.COMBO;
@@ -1180,9 +1382,31 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
+  function cardLandingFx(type) {
+    const pile = $('discard-pile');
+    if (!pile) return;
+    const point = centerOf(pile);
+    const meta = fxMeta(type);
+    const fx = document.createElement('div');
+    fx.className = `kc-card-landing-fx is-${type.toLowerCase()}`;
+    fx.style.left = `${point.x}px`;
+    fx.style.top = `${point.y}px`;
+    fx.style.setProperty('--c', meta.color);
+    fx.style.setProperty('--accent', meta.accent || meta.color);
+    fx.innerHTML = type === 'TORVALDS'
+      ? '<div class="terminal-burst"><span class="terminal-burst-bar">&gt;_ TORVALDS</span><span class="terminal-burst-line"></span><span class="terminal-burst-line"></span><span class="terminal-burst-line"></span><span class="terminal-burst-cursor">&gt;_</span></div>'
+      : '<span class="turing-burst-ring"></span><span class="turing-burst-ring"></span><span class="turing-burst-ring"></span><span class="turing-burst-core">T</span>';
+    document.body.appendChild(fx);
+    setTimeout(() => fx.remove(), 1500);
+  }
+
   function makeFlyCard(src, w, h, cx, cy) {
     const img = document.createElement('img');
     img.src = src;
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = assetUrl(ASSETS.cardBack);
+    };
     img.draggable = false;
     Object.assign(img.style, {
       position: 'fixed', zIndex: '130', left: `${cx - w / 2}px`, top: `${cy - h / 2}px`,
@@ -1216,8 +1440,9 @@
     const anims = types.map((type, i) => {
       const off = (i - (n - 1) / 2) * (w * 0.62);
       const rot = (i - (n - 1) / 2) * 9;
+      const meta = fxMeta(type);
       const el = makeFlyCard(assetUrl(ASSETS.cards[type]), w, h, stage.x, stage.y);
-      el.style.boxShadow = `0 0 42px ${fxMeta(type).color}`;
+      el.style.boxShadow = `0 0 24px ${meta.color}, 0 0 46px ${meta.accent || meta.color}`;
       const anim = el.animate([
         { transform: `translate(${a.x - stage.x}px, ${a.y - stage.y}px) scale(${56 / w}) rotate(-14deg)`, opacity: 0.2 },
         { transform: `translate(${off}px, 0) scale(1) rotate(${rot}deg)`, opacity: 1, offset: 0.38, easing: 'cubic-bezier(.2,.9,.2,1)' },
@@ -1228,6 +1453,7 @@
     });
     await Promise.all(anims);
     throwIfAborted(token);
+    if (types.includes('TORVALDS')) cardLandingFx('TORVALDS');
   }
 
   function deckShuffleFx() {
@@ -1281,7 +1507,7 @@
       actorId: ctx.actorId ?? null,
       targetId: ctx.targetId ?? null,
     });
-    const meta = fxMeta(type);
+    const meta = fxMeta(ctx.colorType || type);
     const svgMarkup = FX_SVGS[type] || FX_SVGS.COMBO;
     const isTargetingOpponent = ctx.targetId != null && ctx.targetId !== localPlayerId();
     const hitHumanScreen = ctx.targetId === localPlayerId() || (type === 'KERNEL_PANIC' && ctx.actorId === localPlayerId());
@@ -1334,6 +1560,7 @@
 
     if (type === 'SHUFFLE' || type === 'GARBAGE') deckShuffleFx();
     if (type === 'PEEK') deckScanFx();
+    if (type === 'TURING') cardLandingFx('TURING');
     if ((type === 'FAVOR' || type === 'SUDO') && ctx.actorId != null && ctx.targetId != null) flyBackBetween(ctx.actorId, ctx.targetId, meta.color);
     if (type === 'COMBO' && ctx.actorId != null && ctx.targetId != null) flyBackBetween(ctx.actorId, ctx.targetId, meta.color);
     return G.delay(meta.wait || 650);
@@ -1362,6 +1589,8 @@
   G.animateCardDraw = animateCardDraw;
   G.layoutHandCards = layoutHandCards;
   G.askHumanDefuse = askHumanDefuse;
+  G.showTorvaldsTerminal = showTorvaldsTerminal;
+  G.chooseEnvironment = chooseEnvironment;
   G.showPeekModal = showPeekModal;
   G.showDefuseModal = showDefuseModal;
   G.chooseTargetModal = chooseTargetModal;

@@ -24,6 +24,8 @@ window.Game = window.Game || {};
       FORK_BOMB: 'cards/stack_overflow.png',
       ROLLBACK: 'cards/system_rollback.png',
       GARBAGE: 'cards/garbage_collector.png',
+      TORVALDS: 'cards/torvalds.png',
+      TURING: 'cards/turing.png',
     },
     ui: {
       win: 'ui/win.png',
@@ -54,6 +56,8 @@ window.Game = window.Game || {};
     FORK_BOMB: { name: 'STACK OVERFLOW', desc: 'Akhiri giliran. Lawan berikutnya wajib menarik 2 kartu tanpa bisa memainkan kartu Action.', category: 'action' },
     ROLLBACK: { name: 'SYSTEM ROLLBACK', desc: 'Batalkan efek kartu terakhir yang dimainkan dan kembalikan kartu tersebut ke posisi teratas dek.', category: 'nope' },
     GARBAGE: { name: 'GARBAGE COLLECTOR', desc: 'Ambil 1 kartu Action dari tumpukan buangan (discard pile) ke tanganmu, lalu kocok dek.', category: 'action' },
+    TORVALDS: { name: 'TORVALDS', desc: 'Buka terminal dan jalankan perintah efek kartu apa pun, kecuali Kernel Panic. Bisa dipakai sebagai reaksi Patch, Firewall, atau Rollback.', category: 'action' },
+    TURING: { name: 'TURING', desc: 'Pilih environment yang langsung aktif dan mulai ulang hitung mundurnya. Hanya TORVALDS yang dapat membatalkannya.', category: 'action' },
   };
 
   G.ENV_CYCLE_TURNS = 8;
@@ -108,7 +112,7 @@ window.Game = window.Game || {};
       id: 'ZOMBIE',
       name: 'ZOMBIE PROCESS',
       shortDesc: 'Tarik kartu dari dek juga membangkitkan 1 kartu acak dari discard pile.',
-      desc: 'Setiap kali pemain menarik kartu dari dek, 1 kartu acak dari tumpukan buangan (discard pile) ikut bangkit dan masuk ke tangan pemain.',
+      desc: 'Setiap kali pemain menarik kartu, 1 kartu acak non-Kernel Panic dari discard pile ikut bangkit ke tangan.',
       themeClass: 'is-zombie',
       dotColor: 'bg-emerald-400',
       textColor: 'text-emerald-300',
@@ -116,8 +120,8 @@ window.Game = window.Game || {};
     DEADLOCK: {
       id: 'DEADLOCK',
       name: 'DEADLOCK',
-      shortDesc: 'Kartu target & serangan antar-pemain terkunci sementara.',
-      desc: 'Resource antar-proses terkunci! Kartu yang menargetkan lawan (Pull Request, SUDO, Kombo, DDOS, Fork Bomb) tidak bisa dimainkan.',
+      shortDesc: 'Kartu target, serangan, dan kombo terkunci sementara.',
+      desc: 'Pull Request, SUDO, DDOS, Stack Overflow, dan semua kartu kombo tidak dapat dimainkan.',
       themeClass: 'is-deadlock',
       dotColor: 'bg-orange-400',
       textColor: 'text-orange-300',
@@ -125,8 +129,8 @@ window.Game = window.Game || {};
     RACE_CONDITION: {
       id: 'RACE_CONDITION',
       name: 'RACE CONDITION',
-      shortDesc: '50% peluang efek kartu Action tertukar dengan kartu di discard pile.',
-      desc: 'Eksekusi tanpa sinkronisasi! Setiap kartu Action punya peluang 50% tertukar efeknya dengan kartu Action teratas di discard pile.',
+      shortDesc: 'Efek kartu Action berpeluang 50% tertukar dengan Action teratas di discard.',
+      desc: 'Saat kartu Action dimainkan, ada peluang 50% efeknya tertukar dengan kartu Action teratas di discard pile.',
       themeClass: 'is-race',
       dotColor: 'bg-yellow-400',
       textColor: 'text-yellow-300',
