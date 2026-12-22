@@ -302,6 +302,8 @@
       'modal-nope',
       'modal-rules',
       'modal-gameover',
+      'modal-eliminated',
+      'modal-leave-confirm',
     ].forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
   }
 

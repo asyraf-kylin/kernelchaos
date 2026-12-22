@@ -1090,7 +1090,7 @@
       renderAll();
 
       if (player.id === localPlayerId()) {
-        showSpectatorBar();
+        showEliminationModal();
       }
       return;
     }
@@ -1310,12 +1310,38 @@
     if (bar) bar.classList.add('hidden');
   }
 
+  let eliminationModalTimer = null;
+  function clearEliminationModal() {
+    if (eliminationModalTimer !== null) {
+      clearTimeout(eliminationModalTimer);
+      eliminationModalTimer = null;
+    }
+    $('modal-eliminated')?.classList.add('hidden');
+  }
+
+  function showEliminationModal() {
+    if (!runtime.state || runtime.state.gameOver) return;
+    clearEliminationModal();
+    hideSpectatorBar();
+    $('modal-eliminated')?.classList.remove('hidden');
+    const token = runtime.gameToken;
+    eliminationModalTimer = setTimeout(() => {
+      eliminationModalTimer = null;
+      if (token !== runtime.gameToken || !runtime.state || runtime.state.gameOver) return;
+      $('modal-eliminated')?.classList.add('hidden');
+      showSpectatorBar();
+    }, 3000);
+  }
+
   function checkGameOver() {
     const state = runtime.state;
+    if (!state) return false;
+    if (state.gameOver) return true;
     const alive = state.players.filter((p) => p.alive);
 
     if (alive.length > 1) return false;
 
+    clearEliminationModal();
     clearRrTimer();
     const winner = alive[0] || null;
     state.gameOver = true;
@@ -1372,9 +1398,11 @@
     const bot = state.players[state.currentPlayerIdx];
     if (!bot || !bot.isBot || !bot.alive) return;
 
+    const gameToken = runtime.gameToken;
     state.busy = true;
     renderAll();
     await delay(getActiveEnvId() === 'ROUND_ROBIN' ? 500 : 900);
+    if (gameToken !== runtime.gameToken || runtime.state !== state || state.gameOver) return;
 
     const fifoUid = getActiveEnvId() === 'FIFO' ? getFifoAllowedUid(bot) : null;
     const canPlayCard = (c) =>
@@ -1742,17 +1770,40 @@
     if (runtime.mode === 'online-guest') { hideAllModals(); showScreen('online'); return; }
     startNewGame();
   });
-  $('btn-back-setup').addEventListener('click', () => {
+  function showLeaveConfirmation() {
+    $('modal-leave-confirm')?.classList.remove('hidden');
+  }
+
+  function leaveGameToMenu() {
+    if (runtime.state) {
+      runtime.state.gameOver = true;
+      runtime.state.busy = false;
+    }
     runtime.gameToken++;
     clearRrTimer();
+    clearEliminationModal();
     hideAllModals();
     hideSpectatorBar();
     if (runtime.mode === 'online-host' || runtime.mode === 'online-guest') {
-      if (G.online && G.online.leaveRoom) { G.online.leaveRoom(); return; }
+      if (G.online && G.online.leaveRoom) {
+        G.online.leaveRoom();
+        G.Audio?.play('lobby');
+        return;
+      }
     }
     runtime.mode = 'local';
     runtime.myPlayerId = 0;
     showScreen('menu');
+    G.Audio?.play('lobby');
+  }
+
+  ['btn-back-setup', 'btn-menu-game', 'btn-spectate-exit'].forEach((id) => {
+    $(id)?.addEventListener('click', showLeaveConfirmation);
+  });
+  $('btn-cancel-leave-game')?.addEventListener('click', () => $('modal-leave-confirm')?.classList.add('hidden'));
+  $('btn-confirm-leave-game')?.addEventListener('click', leaveGameToMenu);
+  $('modal-leave-confirm')?.addEventListener('click', (event) => {
+    if (event.target === $('modal-leave-confirm')) $('modal-leave-confirm').classList.add('hidden');
   });
 
   $('btn-rules-game').addEventListener('click', () => $('modal-rules').classList.remove('hidden'));
@@ -2039,8 +2090,11 @@
       });
     }
     const me = runtime.state.players.find(p => p.id === localPlayerId());
-    if (wasAlive && me && !me.alive && !runtime.state.gameOver) showSpectatorBar();
-    if (runtime.state.gameOver) hideSpectatorBar();
+    if (wasAlive && me && !me.alive && !runtime.state.gameOver) showEliminationModal();
+    if (runtime.state.gameOver) {
+      clearEliminationModal();
+      hideSpectatorBar();
+    }
     renderAll();
     if (runtime.state.gameOver && !wasGameOver) showGameOverModal();
   }
@@ -2871,19 +2925,6 @@
       G.Audio.unlockAndPlay($('game-screen').classList.contains('hidden') ? 'lobby' : 'game');
     }
   }, { passive: true });
-
-  const spectateExit = $('btn-spectate-exit');
-  if (spectateExit) spectateExit.addEventListener('click', () => {
-    runtime.gameToken++;
-    clearRrTimer();
-    hideAllModals();
-    hideSpectatorBar();
-    document.body.classList.remove('in-game');
-    $('game-screen').classList.add('hidden');
-    $('ai-settings-screen').classList.add('hidden');
-    $('lobby-screen').classList.remove('hidden');
-    G.Audio && G.Audio.play('lobby');
-  });
 
   const _startNewGame = startNewGame;
   startNewGame = function() {
