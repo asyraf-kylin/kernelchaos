@@ -352,11 +352,31 @@
 
     await G.cardFx('COMBO', { actorId, targetId });
     const actorIsRemoteGuest = isOnline() && isHost() && !actor.isBot && actor.id !== localPlayerId();
-    const pickedIndex = actorIsRemoteGuest
-      ? await requestRemoteComboPick(actor, target.hand.length)
-      : actor.isBot
-        ? Math.floor(Math.random() * target.hand.length)
-        : await G.showStealPicker(target.hand.length);
+    let pickedIndex;
+    if (actorIsRemoteGuest) {
+      pickedIndex = await requestRemoteComboPick(actor, target.name, target.hand.length);
+    } else if (actor.isBot) {
+      pickedIndex = Math.floor(Math.random() * target.hand.length);
+      const selectedCard = target.hand[pickedIndex];
+      const targetIsRemoteGuest = isOnline() && isHost() && !target.isBot && target.id !== localPlayerId();
+      if (targetIsRemoteGuest) {
+        await requestRemoteComboReveal(actor, target, pickedIndex);
+      } else if (selectedCard) {
+        await G.showStealPicker({
+          count: target.hand.length,
+          targetName: target.name,
+          thiefName: actor.name,
+          autoPickIndex: pickedIndex,
+          autoCardType: selectedCard.type,
+        });
+      }
+    } else {
+      pickedIndex = await G.showStealPicker({
+          count: target.hand.length,
+          targetName: target.name,
+          getCardType: (index) => target.hand[index]?.type,
+        });
+    }
     if (gameToken !== runtime.gameToken || runtime.state !== state) return false;
     if (!target.alive || target.hand.length === 0) {
       state.busy = false;
@@ -372,7 +392,9 @@
       renderAll();
       return true;
     }
-    if (G.animateCardTransfer) await G.animateCardTransfer(stolen.type, targetId, actorId);
+    if (G.animateCardTransfer) {
+      await G.animateCardTransfer(stolen.type, targetId, actorId, { revealForBot: true });
+    }
     target.hand.splice(idx, 1);
     actor.hand.push(stolen);
     triggerPlayerFx(actorId, 'favor', 1200);
@@ -1805,7 +1827,7 @@
     });
   }
 
-  function requestRemoteComboPick(actorPlayer, cardCount) {
+  function requestRemoteComboPick(actorPlayer, targetName, cardCount) {
     return new Promise((resolve) => {
       if (!Number.isInteger(cardCount) || cardCount < 1) { resolve(null); return; }
       const peer = G.online?.NET?.players?.find((p) => p.id === actorPlayer.id);
@@ -1822,12 +1844,41 @@
         reqId,
         kind: 'combo-pick',
         count: cardCount,
+        targetName,
       });
       setTimeout(() => {
         if (runtime._pendingReqs && runtime._pendingReqs.has(reqId)) {
           runtime._pendingReqs.delete(reqId);
           G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'combo-cancel' });
           resolve(fallback());
+        }
+      }, 20000);
+    });
+  }
+
+  function requestRemoteComboReveal(actorPlayer, targetPlayer, pickedIndex) {
+    return new Promise((resolve) => {
+      const peer = G.online?.NET?.players?.find((player) => player.id === targetPlayer.id);
+      const cardType = targetPlayer.hand[pickedIndex]?.type;
+      if (!peer?.peerId || !CARD_TYPES[cardType]) { resolve(); return; }
+
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      runtime._pendingReqs = runtime._pendingReqs || new Map();
+      runtime._pendingReqs.set(reqId, () => resolve());
+      G.online.sendRequestToGuest(peer.peerId, {
+        reqId,
+        kind: 'combo-reveal',
+        count: targetPlayer.hand.length,
+        selectedIndex: pickedIndex,
+        cardType,
+        targetName: targetPlayer.name,
+        thiefName: actorPlayer.name,
+      });
+      setTimeout(() => {
+        if (runtime._pendingReqs?.has(reqId)) {
+          runtime._pendingReqs.delete(reqId);
+          G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'combo-cancel' });
+          resolve();
         }
       }, 20000);
     });
@@ -1874,8 +1925,26 @@
     }
     if (data.kind === 'combo-pick') {
       const count = Number.isInteger(data.count) && data.count > 0 ? Math.min(data.count, 100) : 0;
-      const index = count ? await G.showStealPicker(count) : null;
+      const index = count
+        ? await G.showStealPicker({ count, targetName: data.targetName || 'lawan' })
+        : null;
       G.online.sendResponse({ reqId: data.reqId, index });
+      return;
+    }
+    if (data.kind === 'combo-reveal') {
+      const count = Number.isInteger(data.count) && data.count > 0 ? Math.min(data.count, 100) : 0;
+      const selectedIndex = Number.isInteger(data.selectedIndex) ? data.selectedIndex : -1;
+      const cardType = CARD_TYPES[data.cardType] ? data.cardType : null;
+      if (count && selectedIndex >= 0 && selectedIndex < count && cardType) {
+        await G.showStealPicker({
+          count,
+          targetName: data.targetName || 'tanganmu',
+          thiefName: data.thiefName || 'Lawan',
+          autoPickIndex: selectedIndex,
+          autoCardType: cardType,
+        });
+      }
+      G.online.sendResponse({ reqId: data.reqId, ok: true });
       return;
     }
     if (data.kind === 'defuse-choice') {

@@ -771,53 +771,28 @@ body.in-game {
 .mini-card-stack .mini-card:nth-child(2) { transform: translateX(0) rotate(0deg); }
 .mini-card-stack .mini-card:nth-child(3) { transform: translateX(8px) rotate(12deg); }
 
-/* Blind combo card choice */
-.steal-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(56px, 72px));
-  justify-content: center;
-  gap: 8px;
-  max-height: min(58vh, 390px);
-  overflow: auto;
-  padding: 6px;
-}
-
+/* Face-down combo picker */
+.steal-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; perspective: 900px; padding: 8px 4px; }
 .steal-card {
-  width: 100%;
-  aspect-ratio: 5 / 7;
-  overflow: hidden;
-  padding: 0;
-  border: 1px solid rgba(148, 163, 184, .38);
-  border-radius: 8px;
-  background: #0f172a;
-  cursor: pointer;
-  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+  width: clamp(58px, 9.5vw, 92px); aspect-ratio: 5 / 7; position: relative;
+  background: none; border: 0; padding: 0; cursor: pointer;
+  transition: transform .2s ease, filter .3s ease, opacity .3s ease;
+  animation: steal-deal .45s cubic-bezier(.2,.8,.2,1) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
 }
-
-.steal-card img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.steal-card:hover,
-.steal-card:focus-visible {
-  transform: translateY(-4px);
-  border-color: #67e8f9;
-  box-shadow: 0 0 16px rgba(34, 211, 238, .28);
-  outline: none;
-}
-
-.steal-card.picked {
-  transform: translateY(-5px) scale(1.04);
-  border-color: #fbbf24;
-  box-shadow: 0 0 22px rgba(251, 191, 36, .44);
-}
-
-.steal-cards.locked .steal-card:not(.picked) {
-  opacity: .58;
-  pointer-events: none;
+.steal-card:hover { transform: translateY(-8px) scale(1.06); filter: drop-shadow(0 0 12px rgba(63,227,255,.7)); }
+.steal-cards.locked .steal-card { cursor: default; pointer-events: none; }
+.steal-card.dim { opacity: .18; filter: grayscale(1) blur(1px); transform: scale(.9); }
+.steal-card.scan { transform: translateY(-10px) scale(1.1); filter: drop-shadow(0 0 14px #3fe3ff); }
+.steal-card.picked { z-index: 2; transform: translateY(-14px) scale(1.25); filter: drop-shadow(0 0 22px #ffd84a); }
+.steal-inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .65s cubic-bezier(.3,.7,.2,1); }
+.steal-card.flipped .steal-inner { transform: rotateY(180deg); }
+.steal-inner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 8px;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.steal-face { transform: rotateY(180deg); }
+@keyframes steal-deal {
+  from { opacity: 0; transform: translateY(-40px) scale(.6) rotate(-12deg); }
+  to   { opacity: 1; transform: none; }
 }
 
 /* Deck & Discard */

@@ -93,7 +93,7 @@
     el.textContent = fallbackText;
   }
 
-  function animateCardTransfer(typeId, fromPlayerId, toPlayerId) {
+  function animateCardTransfer(typeId, fromPlayerId, toPlayerId, { revealForBot = false } = {}) {
     G.Audio?.playCardSound('TRANSFER');
     broadcastGameEvent(
       { kind: 'card-transfer', typeId, fromPlayerId, toPlayerId },
@@ -111,7 +111,12 @@
     const start = from.getBoundingClientRect();
     const end = to.getBoundingClientRect();
     const card = document.createElement('img');
-    const reveal = fromPlayerId === localPlayerId() || toPlayerId === localPlayerId();
+    const recipient = runtime.state?.players?.find((player) => player.id === toPlayerId);
+    const reveal = !!CARD_TYPES[typeId] && (
+      fromPlayerId === localPlayerId() ||
+      toPlayerId === localPlayerId() ||
+      (revealForBot && recipient?.isBot)
+    );
     card.src = assetUrl(reveal ? ASSETS.cards[typeId] : ASSETS.cardBack);
     card.alt = reveal ? (CARD_TYPES[typeId]?.name || 'Kartu') : 'Kartu tertutup';
     card.draggable = false;
@@ -946,9 +951,17 @@
     );
   }
 
-  function showStealPicker(cardCount) {
+  function showStealPicker({
+    count: cardCount,
+    targetName,
+    getCardType,
+    autoPickIndex,
+    autoCardType,
+    thiefName,
+  }) {
     const count = Number.isInteger(cardCount) ? Math.min(cardCount, 100) : 0;
     if (count < 1) return Promise.resolve(null);
+    const automated = Number.isInteger(autoPickIndex) && autoPickIndex >= 0 && autoPickIndex < count;
 
     const token = runtime.gameToken;
     return new Promise((resolve, reject) => {
@@ -959,8 +972,12 @@
         return;
       }
 
-      $('steal-title').textContent = 'Pilih kartu tertutup';
-      $('steal-desc').textContent = 'Isi kartu tidak terlihat.';
+      $('steal-title').textContent = automated
+        ? `${thiefName || 'Lawan'} memilih dari ${targetName || 'tanganmu'}`
+        : `Pilih 1 kartu dari ${targetName || 'lawan'}`;
+      $('steal-desc').textContent = automated
+        ? 'Kartu yang dipilih akan dibuka.'
+        : 'Kartunya tertutup. Klik salah satu untuk mengambilnya.';
       list.innerHTML = '';
       list.classList.remove('locked');
       let finished = false;
@@ -972,42 +989,93 @@
         resolve(index);
       };
       activeStealResolver = finish;
+      const fail = (error) => {
+        if (finished) return;
+        finished = true;
+        activeStealResolver = null;
+        modal.classList.add('hidden');
+        reject(error);
+      };
+      const nodes = [];
 
       for (let index = 0; index < count; index++) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'steal-card';
         button.setAttribute('aria-label', `Pilih kartu tertutup ${index + 1}`);
-        const image = document.createElement('img');
-        image.src = assetUrl(ASSETS.cardBack);
-        image.alt = '';
-        image.draggable = false;
-        button.appendChild(image);
-        button.addEventListener('click', async () => {
+        button.style.setProperty('--i', String(index));
+        button.innerHTML = '<span class="steal-inner"><img class="steal-back" alt="" draggable="false"><img class="steal-face" alt="" draggable="false"></span>';
+        const back = button.querySelector('.steal-back');
+        const face = button.querySelector('.steal-face');
+        back.src = assetUrl(ASSETS.cardBack);
+        face.src = assetUrl(ASSETS.cardBack);
+        button.addEventListener('click', () => {
           if (list.classList.contains('locked')) return;
+          void revealSelected(index);
+        });
+        list.appendChild(button);
+        nodes.push(button);
+      }
+
+      const revealSelected = async (index) => {
+        if (finished) return;
+        try {
           list.classList.add('locked');
+          nodes.forEach((card, cardIndex) => {
+            if (cardIndex !== index) card.classList.add('dim');
+          });
+          const button = nodes[index];
+          const face = button.querySelector('.steal-face');
+          button.classList.remove('scan');
           button.classList.add('picked');
-          try {
-            await G.delay(180);
+          const typeId = typeof getCardType === 'function' ? getCardType(index) : autoCardType;
+          if (CARD_TYPES[typeId] && ASSETS.cards[typeId]) {
+            face.src = assetUrl(ASSETS.cards[typeId]);
+            face.alt = CARD_TYPES[typeId].name;
+            button.setAttribute('aria-label', `Kartu terpilih: ${CARD_TYPES[typeId].name}`);
+          }
+          await G.delay(150);
+          button.classList.add('flipped');
+          await G.delay(550);
+          if (token !== runtime.gameToken) {
+            finish(null);
+            return;
+          }
+          finish(index);
+        } catch (error) {
+          fail(error);
+        }
+      };
+
+      const animateAutomaticPick = async () => {
+        list.classList.add('locked');
+        try {
+          await G.delay(300 + count * 30);
+          const loops = count > 8 ? 1 : 2;
+          const steps = autoPickIndex + count * loops;
+          for (let step = 0; step <= steps; step++) {
+            if (finished) return;
             if (token !== runtime.gameToken) {
               finish(null);
               return;
             }
-            finish(index);
-          } catch (error) {
-            if (!finished) {
-              finished = true;
-              activeStealResolver = null;
-              modal.classList.add('hidden');
-              reject(error);
-            }
+            nodes.forEach((node) => node.classList.remove('scan'));
+            nodes[step % count].classList.add('scan');
+            const progress = steps === 0 ? 1 : step / steps;
+            await G.delay(45 + progress * progress * progress * 260);
           }
-        });
-        list.appendChild(button);
-      }
+          if (!finished) await revealSelected(autoPickIndex);
+        } catch (error) {
+          fail(error);
+        }
+      };
 
       modal.classList.remove('hidden');
-      list.querySelector('.steal-card')?.focus({ preventScroll: true });
+      if (automated) {
+        void animateAutomaticPick();
+      } else {
+        nodes[0]?.focus({ preventScroll: true });
+      }
     });
   }
 
