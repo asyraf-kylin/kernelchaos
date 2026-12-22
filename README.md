@@ -65,7 +65,7 @@ Untuk mencoba permainan lintas perangkat atau jaringan, gunakan hosting statis d
 - **Patch:** menyelamatkan pemain dari Kernel Panic.
 - **CONTINUE / DDOS / GIT LOG / REHASH / PULL REQUEST:** kartu aksi yang mengubah giliran, melihat kartu, mengocok dek, atau mengambil kartu dari lawan.
 - **FIREWALL:** membatalkan aksi yang sedang berjalan dan dapat dibalas oleh Firewall lain.
-- **BUG, COOKIE, PHISHING, SPAM:** kartu kombo yang dapat digunakan berpasangan untuk mencuri kartu acak dari lawan.
+- **BUG, COOKIE, PHISHING, SPAM:** kartu kombo yang dapat digunakan berpasangan untuk memilih satu kartu lawan secara tertutup, tanpa melihat isinya.
 
 Aturan lengkap tersedia di [Panduan Kernel Chaos.pdf](Panduan%20Kernel%20Chaos.pdf).
 

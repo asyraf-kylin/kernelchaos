@@ -3,6 +3,7 @@
   const { $, ASSETS, CARD_TYPES, ENVIRONMENTS, assetUrl, runtime } = G;
   let botsRenderKey = '';
   let activeNopeResolver = null;
+  let activeStealResolver = null;
 
   function notify() {
   }
@@ -59,7 +60,7 @@
     if (fx === 'defuse') return { text: 'PATCHED!', color: 'text-emerald-600 font-extrabold' };
     if (fx === 'nope') return { text: 'FIREWALL!', color: 'text-violet-600 font-extrabold' };
     if (fx === 'attack') return { text: 'KENA SERANGAN!', color: 'text-orange-400 font-extrabold' };
-    if (player.forkLocked) return { text: 'FORK LOCKED', color: 'text-amber-400 font-extrabold' };
+    if (player.forkLocked) return { text: 'STACK OVERFLOW', color: 'text-amber-400 font-extrabold' };
     if (isTurn) return { text: 'GILIRAN', color: 'text-cyan-300 font-extrabold' };
     return { text: 'STANDBY', color: 'text-slate-500' };
   }
@@ -92,7 +93,7 @@
     el.textContent = fallbackText;
   }
 
-  function animateCardTransfer(typeId, fromPlayerId, toPlayerId) {
+  function animateCardTransfer(typeId, fromPlayerId, toPlayerId, { revealForBot = false } = {}) {
     G.Audio?.playCardSound('TRANSFER');
     broadcastGameEvent(
       { kind: 'card-transfer', typeId, fromPlayerId, toPlayerId },
@@ -110,7 +111,12 @@
     const start = from.getBoundingClientRect();
     const end = to.getBoundingClientRect();
     const card = document.createElement('img');
-    const reveal = fromPlayerId === localPlayerId() || toPlayerId === localPlayerId();
+    const recipient = runtime.state?.players?.find((player) => player.id === toPlayerId);
+    const reveal = !!CARD_TYPES[typeId] && (
+      fromPlayerId === localPlayerId() ||
+      toPlayerId === localPlayerId() ||
+      (revealForBot && recipient?.isBot)
+    );
     card.src = assetUrl(reveal ? ASSETS.cards[typeId] : ASSETS.cardBack);
     card.alt = reveal ? (CARD_TYPES[typeId]?.name || 'Kartu') : 'Kartu tertutup';
     card.draggable = false;
@@ -259,6 +265,7 @@
 
   function hideAllModals() {
     activeNopeResolver = null;
+    cancelStealPicker();
     clearNopeTimer();
     clearKpTimer();
     const banner = $('turn-banner');
@@ -269,7 +276,7 @@
     const envAlert = $('env-alert-banner');
     if (envAlert) {
       envAlert.classList.add('hidden');
-      envAlert.classList.remove('env-alert-active');
+      envAlert.classList.remove('env-edge-active');
     }
     [
       'modal-kp-countdown',
@@ -301,29 +308,23 @@
   function showEnvShiftAlert(envMeta) {
     const alertBox = $('env-alert-banner');
     if (!alertBox || !envMeta) return;
-    const titleEl = $('env-alert-title');
-    const descEl = $('env-alert-desc');
-    if (titleEl) {
-      titleEl.textContent = envMeta.name;
-      titleEl.className = `text-xl sm:text-2xl font-black font-mono mt-0.5 ${envMeta.textColor}`;
-    }
-    if (descEl) descEl.textContent = envMeta.shortDesc;
 
-    alertBox.classList.remove('hidden', 'env-alert-active');
+    alertBox.className = `env-edge-fx ${envMeta.themeClass}`;
+    alertBox.classList.remove('hidden', 'env-edge-active');
     void alertBox.offsetWidth;
-    alertBox.classList.add('env-alert-active');
+    alertBox.classList.add('env-edge-active');
     const token = runtime.gameToken;
     setTimeout(() => {
       if (token !== runtime.gameToken) return;
       alertBox.classList.add('hidden');
-      alertBox.classList.remove('env-alert-active');
-    }, 2450);
+      alertBox.classList.remove('env-edge-active');
+    }, 1800);
   }
 
   function renderEnvironmentHud() {
     const state = runtime.state;
-    const envId = state?.env?.id || 'ROUND_ROBIN';
-    const envMeta = ENVIRONMENTS?.[envId] || ENVIRONMENTS?.ROUND_ROBIN;
+    const envId = state?.env?.id || 'NORMAL';
+    const envMeta = ENVIRONMENTS?.[envId] || ENVIRONMENTS?.NORMAL;
     if (!envMeta) return;
 
     if (!state.gameOver && runtime.lastEnvId !== envId) {
@@ -339,7 +340,7 @@
     const descEl = $('env-desc');
 
     if (banner) {
-      banner.className = `env-banner flex-1 max-w-md mx-auto rounded-2xl bg-slate-900/90 border px-3.5 py-2 shadow-lg backdrop-blur-md transition-all ${envMeta.themeClass}`;
+      banner.className = `env-banner min-w-0 flex-1 max-w-md rounded-2xl bg-slate-900/90 border px-3.5 py-2 shadow-lg backdrop-blur-md transition-all ${envMeta.themeClass}`;
     }
     if (dot) {
       dot.className = `w-2 h-2 rounded-full shrink-0 animate-pulse ${envMeta.dotColor}`;
@@ -620,7 +621,7 @@
     const spectating = !player.alive && !state.gameOver;
     const isPanicking = player.alive && (player.panicPending || runtime.playerFx[player.id] === 'panic');
     $('player-status-badge').textContent = player.alive
-      ? (isPanicking ? 'KERNEL PANIC!' : (player.forkLocked ? 'FORK LOCKED' : 'ONLINE'))
+      ? (isPanicking ? 'KERNEL PANIC!' : (player.forkLocked ? 'STACK OVERFLOW' : 'ONLINE'))
       : (spectating ? 'SPECTATOR' : 'ELIMINASI');
     $('player-status-badge').className = player.alive
       ? (isPanicking ? 'font-bold text-rose-400' : (player.forkLocked ? 'font-bold text-amber-400' : 'font-bold text-emerald-400'))
@@ -655,6 +656,12 @@
     sorted.forEach((card) => {
       const meta = CARD_TYPES[card.type];
       const isNew = !runtime.knownHandUids.has(card.uid);
+      const rareClass = {
+        SUDO: 'is-rare rare-sudo',
+        GARBAGE: 'is-rare rare-garbage',
+        FORK_BOMB: 'is-rare rare-stack-overflow',
+        ROLLBACK: 'is-rare rare-rollback',
+      }[card.type] || '';
       const lockedByFork = !!(player.forkLocked && meta.category === 'action');
       const lockedByDeadlock = !!(G.isDeadlockLockedCard && G.isDeadlockLockedCard(card));
       const isQueueable = meta.category === 'action' || meta.category === 'combo';
@@ -677,6 +684,7 @@
       const selected = state.selectedCardUids.includes(card.uid);
       btn.className = [
         'playing-card shrink-0 focus:outline-none',
+        rareClass,
         (isNew && canPlayCard) ? 'is-new' : '',
         (selected && canPlayCard) ? 'selected' : '',
         lockedByFifo ? 'is-fifo-locked' : '',
@@ -946,6 +954,141 @@
     );
   }
 
+  function showStealPicker({
+    count: cardCount,
+    targetName,
+    getCardType,
+    autoPickIndex,
+    autoCardType,
+    thiefName,
+  }) {
+    const count = Number.isInteger(cardCount) ? Math.min(cardCount, 100) : 0;
+    if (count < 1) return Promise.resolve(null);
+    const automated = Number.isInteger(autoPickIndex) && autoPickIndex >= 0 && autoPickIndex < count;
+
+    const token = runtime.gameToken;
+    return new Promise((resolve, reject) => {
+      const modal = $('modal-steal');
+      const list = $('steal-cards');
+      if (!modal || !list) {
+        reject(new Error('Modal pemilihan kartu kombo tidak ditemukan.'));
+        return;
+      }
+
+      $('steal-title').textContent = automated
+        ? `${thiefName || 'Lawan'} memilih dari ${targetName || 'tanganmu'}`
+        : `Pilih 1 kartu dari ${targetName || 'lawan'}`;
+      $('steal-desc').textContent = automated
+        ? 'Kartu yang dipilih akan dibuka.'
+        : 'Kartunya tertutup. Klik salah satu untuk mengambilnya.';
+      list.innerHTML = '';
+      list.classList.remove('locked');
+      let finished = false;
+      const finish = (index) => {
+        if (finished) return;
+        finished = true;
+        activeStealResolver = null;
+        modal.classList.add('hidden');
+        resolve(index);
+      };
+      activeStealResolver = finish;
+      const fail = (error) => {
+        if (finished) return;
+        finished = true;
+        activeStealResolver = null;
+        modal.classList.add('hidden');
+        reject(error);
+      };
+      const nodes = [];
+
+      for (let index = 0; index < count; index++) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'steal-card';
+        button.setAttribute('aria-label', `Pilih kartu tertutup ${index + 1}`);
+        button.style.setProperty('--i', String(index));
+        button.innerHTML = '<span class="steal-inner"><img class="steal-back" alt="" draggable="false"><img class="steal-face" alt="" draggable="false"></span>';
+        const back = button.querySelector('.steal-back');
+        const face = button.querySelector('.steal-face');
+        back.src = assetUrl(ASSETS.cardBack);
+        face.src = assetUrl(ASSETS.cardBack);
+        button.addEventListener('click', () => {
+          if (list.classList.contains('locked')) return;
+          void revealSelected(index);
+        });
+        list.appendChild(button);
+        nodes.push(button);
+      }
+
+      const revealSelected = async (index) => {
+        if (finished) return;
+        try {
+          list.classList.add('locked');
+          nodes.forEach((card, cardIndex) => {
+            if (cardIndex !== index) card.classList.add('dim');
+          });
+          const button = nodes[index];
+          const face = button.querySelector('.steal-face');
+          button.classList.remove('scan');
+          button.classList.add('picked');
+          const typeId = typeof getCardType === 'function' ? getCardType(index) : autoCardType;
+          if (CARD_TYPES[typeId] && ASSETS.cards[typeId]) {
+            face.src = assetUrl(ASSETS.cards[typeId]);
+            face.alt = CARD_TYPES[typeId].name;
+            button.setAttribute('aria-label', `Kartu terpilih: ${CARD_TYPES[typeId].name}`);
+          }
+          await G.delay(150);
+          button.classList.add('flipped');
+          await G.delay(550);
+          if (token !== runtime.gameToken) {
+            finish(null);
+            return;
+          }
+          finish(index);
+        } catch (error) {
+          fail(error);
+        }
+      };
+
+      const animateAutomaticPick = async () => {
+        list.classList.add('locked');
+        try {
+          await G.delay(300 + count * 30);
+          const loops = count > 8 ? 1 : 2;
+          const steps = autoPickIndex + count * loops;
+          for (let step = 0; step <= steps; step++) {
+            if (finished) return;
+            if (token !== runtime.gameToken) {
+              finish(null);
+              return;
+            }
+            nodes.forEach((node) => node.classList.remove('scan'));
+            nodes[step % count].classList.add('scan');
+            const progress = steps === 0 ? 1 : step / steps;
+            await G.delay(45 + progress * progress * progress * 260);
+          }
+          if (!finished) await revealSelected(autoPickIndex);
+        } catch (error) {
+          fail(error);
+        }
+      };
+
+      modal.classList.remove('hidden');
+      if (automated) {
+        void animateAutomaticPick();
+      } else {
+        nodes[0]?.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function cancelStealPicker() {
+    if (!activeStealResolver) return;
+    const resolve = activeStealResolver;
+    activeStealResolver = null;
+    resolve(null);
+  }
+
   function resolveActiveNope(useIt) {
     if (typeof activeNopeResolver === 'function') {
       const fn = activeNopeResolver;
@@ -1001,9 +1144,9 @@
     SHUFFLE: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M22 34 H44 L62 66 H80" fill="none" stroke="#8c9bff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M72 56 L84 66 L72 76" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 66 H44 L62 34 H80" fill="none" stroke="#3fe3ff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M72 24 L84 34 L72 44" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     FAVOR: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M18 36 H72 M60 24 L74 36 L60 48" fill="none" stroke="#3fe0c0" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M82 64 H28 M40 52 L26 64 L40 76" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     NOPE: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M50 8 L86 24 V52 C86 72 68 86 50 94 C32 86 14 72 14 52 V24 Z" fill="#4c1d95" stroke="#b07bff" stroke-width="6"/><path d="M34 36 L66 68 M66 36 L34 68" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>`,
-    COMBO: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M50 8 L61 36 L92 38 L68 58 L76 88 L50 72 L24 88 L32 58 L8 38 L39 36 Z" fill="#ffd84a" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg>`,
+    COMBO: `<svg viewBox="0 0 100 100" class="fx-icon"><rect x="14" y="24" width="42" height="58" rx="6" fill="#0f766e" stroke="#fff" stroke-width="4"/><rect x="44" y="16" width="42" height="58" rx="6" fill="#14b8a6" stroke="#fff" stroke-width="4"/><path d="M22 48h17m-7-8 8 8-8 8m46 4H61m7-8-8 8 8 8" fill="none" stroke="#fef08a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     SUDO: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M20 72 L14 34 L38 50 L50 24 L62 50 L86 34 L80 72 Z" fill="#fbbf24" stroke="#ef4444" stroke-width="5" stroke-linejoin="round"/></svg>`,
-    FORK_BOMB: `<svg viewBox="0 0 100 100" class="fx-icon"><circle cx="46" cy="58" r="24" fill="#f97316" stroke="#fff" stroke-width="5"/><path d="M62 38 L78 22 M72 16 L84 28" stroke="#fde047" stroke-width="6" stroke-linecap="round"/></svg>`,
+    FORK_BOMB: `<svg viewBox="0 0 100 100" class="fx-icon"><rect x="24" y="62" width="52" height="18" rx="4" fill="#f97316" stroke="#fff" stroke-width="4"/><rect x="30" y="40" width="40" height="18" rx="4" fill="#fb923c" stroke="#fff" stroke-width="4"/><rect x="36" y="18" width="28" height="18" rx="4" fill="#22d3ee" stroke="#fff" stroke-width="4"/><path d="M50 16V4m-8 8 8-8 8 8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     ROLLBACK: `<svg viewBox="0 0 100 100" class="fx-icon"><path d="M30 44 A24 24 0 1 1 34 68" fill="none" stroke="#22d3ee" stroke-width="9" stroke-linecap="round"/><path d="M20 30 L28 48 L46 40" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     GARBAGE: `<svg viewBox="0 0 100 100" class="fx-icon"><rect x="30" y="34" width="40" height="48" rx="6" fill="#a855f7" stroke="#fff" stroke-width="5"/><path d="M24 34 H76 M42 24 H58" stroke="#e9d5ff" stroke-width="6" stroke-linecap="round"/></svg>`,
   };
@@ -1019,7 +1162,7 @@
     NOPE:         { color: '#b07bff', shake: true, wait: 750 },
     COMBO:        { color: '#ffd84a', streaks: true, wait: 950 },
     SUDO:         { color: '#ef4444', shake: true, wait: 850 },
-    FORK_BOMB:    { color: '#f97316', shake: true, wait: 800 },
+    FORK_BOMB:    { color: '#22d3ee', streaks: true, wait: 800 },
     ROLLBACK:     { color: '#22d3ee', streaks: true, wait: 750 },
     GARBAGE:      { color: '#a855f7', wait: 750 },
   };
@@ -1196,115 +1339,14 @@
     return G.delay(meta.wait || 650);
   }
 
-  function flyFromRect(rect, src, toEl, ms = 650) {
-    if (!toEl || !document.body.animate) return Promise.resolve();
-    const c = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    const t = centerOf(toEl);
-    const img = makeFlyCard(src, rect.width, rect.height, c.x, c.y);
-    img.style.boxShadow = '0 0 30px #ffd84a';
-    return img.animate([
-      { transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1 },
-      { transform: `translate(${(t.x - c.x) * 0.5}px, ${(t.y - c.y) * 0.5 - 40}px) scale(.8) rotate(6deg)`, opacity: 1, offset: 0.55 },
-      { transform: `translate(${t.x - c.x}px, ${t.y - c.y}px) scale(.25) rotate(0deg)`, opacity: 0.3 },
-    ], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }).finished.catch(() => {}).then(() => img.remove());
-  }
-
-  function showStealPicker({ thiefId, targetId, cards, mode, chosenUid }) {
-    const token = runtime.gameToken;
-    return new Promise((resolve, reject) => {
-      const players = runtime.state.players;
-      const thief = players.find((p) => p.id === thiefId);
-      const target = players.find((p) => p.id === targetId);
-      const modal = $('modal-steal');
-      const list = $('steal-cards');
-      const isPick = mode === 'pick';
-      const featuredPlayer = isPick ? target : thief;
-      const avatar = $('steal-player-avatar');
-
-      $('steal-player-role').textContent = isPick ? 'PEMILIK KARTU' : 'PENCURI KARTU';
-      $('steal-player-name').textContent = featuredPlayer?.name || 'Pemain';
-      avatar.onerror = () => {
-        avatar.onerror = null;
-        avatar.src = assetUrl('ui/avatar-default.svg');
-      };
-      avatar.src = featuredPlayer?.avatarUrl || assetUrl('ui/avatar-default.svg');
-      $('steal-title').textContent = isPick ? 'Pilih satu kartu' : 'Mengambil kartu darimu!';
-      $('steal-desc').textContent = isPick
-        ? 'Pilih kartu tertutup milik pemain ini untuk diambil.'
-        : 'Kartumu diacak; satu kartu akan dibuka untuk lawan.';
-
-      list.innerHTML = '';
-      list.classList.remove('locked');
-      const nodes = cards.map((c, i) => {
-        const el = document.createElement('button');
-        el.type = 'button';
-        el.className = 'steal-card';
-        el.style.setProperty('--i', String(i));
-        el.dataset.uid = String(c.uid);
-        el.innerHTML = '<span class="steal-inner"><img class="steal-back" alt="" draggable="false"><img class="steal-face" alt="" draggable="false"></span>';
-        el.querySelector('.steal-back').src = assetUrl(ASSETS.cardBack);
-        el.querySelector('.steal-face').src = assetUrl(ASSETS.cards[c.type]);
-        list.appendChild(el);
-        return el;
-      });
-      modal.classList.remove('hidden');
-
-      const finish = async (idx) => {
-        try {
-          list.classList.add('locked');
-          nodes.forEach((n, i) => {
-            n.classList.remove('scan');
-            if (i !== idx) n.classList.add('dim');
-          });
-          const node = nodes[idx];
-          node.classList.add('picked');
-          await G.delay(150);
-          node.classList.add('flipped');
-          await G.delay(1100);
-          const rect = node.getBoundingClientRect();
-          node.style.visibility = 'hidden';
-          const face = assetUrl(ASSETS.cards[cards[idx].type]);
-          modal.classList.add('hidden');
-          await flyFromRect(rect, face, seatEl(thiefId));
-          throwIfAborted(token);
-          resolve(cards[idx].uid);
-        } catch (e) {
-          reject(e);
-        }
-      };
-
-      if (isPick) {
-        nodes.forEach((n, i) => { n.onclick = () => { if (!list.classList.contains('locked')) finish(i); }; });
-        return;
-      }
-
-      const chosenIdx = Math.max(0, cards.findIndex((c) => c.uid === chosenUid));
-      const loops = nodes.length > 8 ? 1 : 2;
-      const steps = chosenIdx + nodes.length * loops;
-      (async () => {
-        try {
-          await G.delay(350 + nodes.length * 45);
-          for (let k = 0; k <= steps; k++) {
-            nodes.forEach((n) => n.classList.remove('scan'));
-            nodes[k % nodes.length].classList.add('scan');
-            const prog = steps === 0 ? 1 : k / steps;
-            await G.delay(45 + prog * prog * prog * 260);
-          }
-          await finish(chosenIdx);
-        } catch (e) {
-          reject(e);
-        }
-      })();
-    });
-  }
-
   G.isNopeWindowOpen = () => typeof activeNopeResolver === 'function';
   G.resolveActiveNope = resolveActiveNope;
   G.animateCardPlay = animateCardPlay;
   G.cardFx = cardFx;
-  G.showStealPicker = showStealPicker;
   G.showSudoPicker = showSudoPicker;
   G.showGarbagePicker = showGarbagePicker;
+  G.showStealPicker = showStealPicker;
+  G.cancelStealPicker = cancelStealPicker;
   G.notify = notify;
   G.triggerPlayerFx = triggerPlayerFx;
   G.clearPlayerFx = clearPlayerFx;

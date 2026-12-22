@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="base" x2="0" y2="1">
+      <stop stop-color="#081629"/>
+      <stop offset=".52" stop-color="#07111f"/>
+      <stop offset="1" stop-color="#030817"/>
+    </linearGradient>
+    <radialGradient id="centerGlow">
+      <stop stop-color="#0891b2" stop-opacity=".3"/>
+      <stop offset=".62" stop-color="#0e7490" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#0e7490" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violetGlow">
+      <stop stop-color="#4f46e5" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#4f46e5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="edgeShade">
+      <stop offset=".48" stop-color="#020617" stop-opacity="0"/>
+      <stop offset="1" stop-color="#020617" stop-opacity=".72"/>
+    </radialGradient>
+    <pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse">
+      <path d="M72 0H0V72" fill="none" stroke="#38bdf8" stroke-opacity=".075"/>
+      <circle cx="0" cy="0" r="1.5" fill="#67e8f9" fill-opacity=".2"/>
+    </pattern>
+    <linearGradient id="line" x2="1" y2="1">
+      <stop stop-color="#22d3ee" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#818cf8" stop-opacity=".06"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#base)" d="M0 0h1600v1000H0z"/>
+  <path fill="url(#grid)" d="M0 0h1600v1000H0z"/>
+  <ellipse cx="800" cy="500" rx="760" ry="540" fill="url(#centerGlow)"/>
+  <ellipse cx="1180" cy="280" rx="470" ry="330" fill="url(#violetGlow)"/>
+  <ellipse cx="800" cy="500" rx="690" ry="425" fill="none" stroke="#22d3ee" stroke-opacity=".11" stroke-width="2"/>
+  <ellipse cx="800" cy="500" rx="560" ry="330" fill="none" stroke="#38bdf8" stroke-opacity=".07" stroke-width="1.5"/>
+  <path d="M0 175h210l42 42h114l45 45h115M1600 175h-210l-42 42h-114l-45 45h-115M0 825h210l42-42h114l45-45h115M1600 825h-210l-42-42h-114l-45-45h-115" fill="none" stroke="url(#line)" stroke-width="2"/>
+  <path d="M70 0v92l48 48h122M1530 0v92l-48 48h-122M70 1000v-92l48-48h122M1530 1000v-92l-48-48h-122" fill="none" stroke="#38bdf8" stroke-opacity=".22" stroke-width="2"/>
+  <path fill="url(#edgeShade)" d="M0 0h1600v1000H0z"/>
+</svg>

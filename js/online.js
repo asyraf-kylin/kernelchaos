@@ -118,9 +118,16 @@
   }
 
   function send(conn, msg) {
-    try { conn && conn.open && conn.send(msg); } catch (e) { console.error('send failed', e); }
+    if (!conn || !conn.open) return false;
+    try {
+      conn.send(msg);
+      return true;
+    } catch (e) {
+      console.error('send failed', e);
+      return false;
+    }
   }
-  function sendHost(msg) { if (NET.conn) send(NET.conn, msg); }
+  function sendHost(msg) { return send(NET.conn, msg); }
   function broadcast(msg) { NET.hostConns.forEach((c) => send(c, msg)); }
   function sendToPeer(peerId, msg) {
     const c = NET.hostConns.get(peerId);
@@ -397,7 +404,7 @@
   function sendEventToGuest(peerId, event) { sendToPeer(peerId, { type: 'game:event', event }); }
   function sendOverToGuest(peerId, payload) { sendToPeer(peerId, { type: 'game:over', ...payload }); }
 
-  function sendIntent(intent) { sendHost({ type: 'game:intent', intent }); }
+  function sendIntent(intent) { return sendHost({ type: 'game:intent', intent }); }
   function sendResponse(payload) { sendHost({ type: 'game:response', ...payload }); }
 
   // UI wiring
