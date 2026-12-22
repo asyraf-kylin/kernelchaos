@@ -26,7 +26,8 @@
   } = G;
 
   const NEW_SPECIAL_TYPES = ['SUDO', 'FORK_BOMB', 'ROLLBACK', 'GARBAGE'];
-  const ENV_IDS = Object.keys(ENVIRONMENTS).filter((id) => id !== 'NORMAL');
+  const DEADLOCK_LOCKED_TYPES = ['FAVOR', 'SUDO', 'ATTACK', 'FORK_BOMB'];
+  const ENV_IDS = Object.keys(ENVIRONMENTS);
 
   function pickRandomEnv(excludeId = null) {
     const pool = ENV_IDS.filter((id) => id !== excludeId);
@@ -45,6 +46,14 @@
   function getActiveEnvId() {
     return runtime.state?.env?.id || 'NORMAL';
   }
+
+  function isDeadlockLockedCard(card) {
+    if (!card || getActiveEnvId() !== 'DEADLOCK') return false;
+    const meta = CARD_TYPES[card.type];
+    if (!meta) return false;
+    return meta.category === 'combo' || DEADLOCK_LOCKED_TYPES.includes(card.type);
+  }
+  G.isDeadlockLockedCard = isDeadlockLockedCard;
 
   function getFifoAllowedUid(player) {
     if (!player || !Array.isArray(player.hand)) return null;
@@ -322,6 +331,8 @@
     if (!actor || !target || !actor.alive || !target.alive || target.id === actor.id) return false;
     if (target.hand.length === 0 || !G.isComboType(cardType)) return false;
 
+    if (getActiveEnvId() === 'DEADLOCK') return false;
+
     const pairs = actor.hand.filter((c) => c.type === cardType).sort((a, b) => a.uid - b.uid);
     if (pairs.length < 2) return false;
 
@@ -428,6 +439,27 @@
     return low[Math.floor(Math.random() * low.length)] || best;
   }
 
+  async function pickTargetForResolvedType(player, resolvedType, preferredTargetId = null) {
+    const state = runtime.state;
+    const others = state.players.filter((p) => p.alive && p.id !== player.id && p.hand.length > 0);
+    if (others.length === 0) return null;
+    if (preferredTargetId !== null && others.some((p) => p.id === preferredTargetId)) {
+      return preferredTargetId;
+    }
+    if (player.id === localPlayerId()) {
+      renderAll();
+      const modalTitle = resolvedType === 'SUDO' ? 'SUDO // ROOT ACCESS' : 'PULL REQUEST / FAVOR';
+      const modalDesc = resolvedType === 'SUDO'
+        ? 'Pilih lawan untuk mengambil 1 kartu pilihannya secara paksa (Kebal Firewall).'
+        : 'Pilih lawan yang akan diminta 1 kartu. (Sesuai aturan: lawan memilih kartu apa yang diberikan.)';
+      return await chooseTargetModal(modalTitle, modalDesc);
+    }
+    const sortedTargets = [...others].sort(
+      (a, b) => (b.isBot ? 0 : 1) - (a.isBot ? 0 : 1) || b.hand.length - a.hand.length
+    );
+    return (Math.random() < 0.75 ? sortedTargets[0] : others[Math.floor(Math.random() * others.length)]).id;
+  }
+
   async function playActionCard(playerId, card, forcedTargetId = null) {
     const state = runtime.state;
     const player = getPlayerById(playerId);
@@ -435,6 +467,11 @@
     let targetId = null;
 
     if (player.forkLocked && meta.category === 'action') {
+      renderAll();
+      return;
+    }
+
+    if (isDeadlockLockedCard(card)) {
       renderAll();
       return;
     }
@@ -449,38 +486,23 @@
 
     state.busy = true;
 
-    if (card.type === 'FAVOR' || card.type === 'SUDO') {
+    // Pre-validasi syarat sebelum kartu dilepas ke discard
+    if ((card.type === 'FAVOR' || card.type === 'SUDO') && getActiveEnvId() !== 'RACE_CONDITION') {
       const others = state.players.filter((p) => p.alive && p.id !== player.id && p.hand.length > 0);
       if (others.length === 0) {
         state.busy = false;
         renderAll();
         return;
       }
-      if (forcedTargetId !== null && others.some((p) => p.id === forcedTargetId)) {
-        targetId = forcedTargetId;
-      } else if (player.id === localPlayerId()) {
+      targetId = await pickTargetForResolvedType(player, card.type, forcedTargetId);
+      if (targetId === null) {
+        state.busy = false;
         renderAll();
-        const modalTitle = card.type === 'SUDO' ? 'SUDO // ROOT ACCESS' : 'PULL REQUEST / FAVOR';
-        const modalDesc = card.type === 'SUDO'
-          ? 'Pilih lawan untuk mengambil 1 kartu pilihannya secara paksa (Kebal Firewall).'
-          : 'Pilih lawan yang akan diminta 1 kartu. (Sesuai aturan: lawan memilih kartu apa yang diberikan.)';
-        targetId = await chooseTargetModal(modalTitle, modalDesc);
-        if (targetId === null) {
-          state.busy = false;
-          renderAll();
-          return;
-        }
-      } else {
-        const sortedTargets = [...others].sort(
-          (a, b) => (b.isBot ? 0 : 1) - (a.isBot ? 0 : 1) || b.hand.length - a.hand.length
-        );
-        targetId = (Math.random() < 0.75 ? sortedTargets[0] : others[Math.floor(Math.random() * others.length)]).id;
+        return;
       }
-      triggerPlayerFx(player.id, 'favor', 1600);
-      triggerPlayerFx(targetId, card.type === 'SUDO' ? 'attack' : 'favor', 1600);
     }
 
-    if (card.type === 'GARBAGE') {
+    if (card.type === 'GARBAGE' && getActiveEnvId() !== 'RACE_CONDITION') {
       const actionDiscard = state.discard.filter((c) => CARD_TYPES[c.type]?.category === 'action');
       if (actionDiscard.length === 0) {
         state.busy = false;
@@ -489,15 +511,54 @@
       }
     }
 
+    // RACE CONDITION (Opsi B): 50% peluang efek kartu Action tertukar dengan kartu Action teratas di discard pile
+    let effectiveType = card.type;
+    let raceSwapped = false;
+    if (getActiveEnvId() === 'RACE_CONDITION' && meta.category === 'action') {
+      const topDiscardAction = [...state.discard].reverse().find((c) => CARD_TYPES[c.type]?.category === 'action');
+      if (topDiscardAction && topDiscardAction.type !== card.type && Math.random() < 0.5) {
+        effectiveType = topDiscardAction.type;
+        raceSwapped = true;
+      }
+    }
+
+    if (raceSwapped) {
+      triggerPlayerFx(player.id, 'nope', 1400);
+    }
+
+    if (effectiveType === 'FAVOR' || effectiveType === 'SUDO') {
+      if (targetId === null) {
+        targetId = await pickTargetForResolvedType(player, effectiveType, forcedTargetId);
+        if (targetId === null) {
+          removeCardFromHand(player.id, card.uid);
+          renderAll();
+          await G.animateCardPlay([card.type], player.id);
+          state.discard.push(card);
+          state.busy = false;
+          renderAll();
+          if (player.isBot && !state.gameOver) {
+            await delay(650);
+            await runBotTurnStep();
+          }
+          return;
+        }
+      }
+      triggerPlayerFx(player.id, 'favor', 1600);
+      triggerPlayerFx(targetId, effectiveType === 'SUDO' ? 'attack' : 'favor', 1600);
+    }
+
     removeCardFromHand(player.id, card.uid);
     renderAll();
     await G.animateCardPlay([card.type], player.id);
     state.discard.push(card);
     renderAll();
 
-    const cancelled = card.type === 'SUDO'
+    const effectiveMeta = CARD_TYPES[effectiveType] || meta;
+    const actionLabel = raceSwapped ? `${effectiveMeta.name} (Race Condition)` : effectiveMeta.name;
+
+    const cancelled = effectiveType === 'SUDO'
       ? false
-      : await resolveNopeChain(player.id, meta.name, card.type, card);
+      : await resolveNopeChain(player.id, actionLabel, effectiveType, card);
 
     if (cancelled) {
       state.busy = false;
@@ -509,27 +570,27 @@
       return;
     }
 
-    if (card.type !== 'ATTACK' && card.type !== 'FORK_BOMB') {
-      await G.cardFx(card.type, { actorId: player.id, targetId });
+    if (effectiveType !== 'ATTACK' && effectiveType !== 'FORK_BOMB') {
+      await G.cardFx(effectiveType, { actorId: player.id, targetId });
     }
 
-    if (card.type === 'SKIP') {
+    if (effectiveType === 'SKIP') {
       await endSingleTurn();
       return;
     }
 
-    if (card.type === 'ATTACK' || card.type === 'FORK_BOMB') {
+    if (effectiveType === 'ATTACK' || effectiveType === 'FORK_BOMB') {
       player.forkLocked = false;
       state.turnsRemaining = card.type === 'ATTACK' && state.turnsRemaining > 1
         ? state.turnsRemaining + 2
         : 2;
       advanceToNextAlivePlayer();
       const victim = state.players[state.currentPlayerIdx];
-      if (card.type === 'FORK_BOMB') victim.forkLocked = true;
+      if (effectiveType === 'FORK_BOMB') victim.forkLocked = true;
       await stepEnvironmentTurn(true);
       if (checkGameOver()) return;
       triggerPlayerFx(victim.id, 'attack', 1500);
-      await G.cardFx(card.type, { actorId: player.id, targetId: victim.id });
+      await G.cardFx(effectiveType, { actorId: player.id, targetId: victim.id });
       state.busy = false;
       renderAll();
       if (victim.isBot && (!isOnline() || isHost())) {
@@ -539,12 +600,12 @@
       return;
     }
 
-    if (card.type === 'SHUFFLE') {
+    if (effectiveType === 'SHUFFLE') {
       shuffleArray(state.deck);
       clearKnownTops();
     }
 
-    if (card.type === 'PEEK') {
+    if (effectiveType === 'PEEK') {
       const top3 = state.deck.slice(0, 3);
       if (!player.isBot) {
         player.knownTop3 = top3.map((c) => c.type);
@@ -559,7 +620,7 @@
       }
     }
 
-    if (card.type === 'FAVOR') {
+    if (effectiveType === 'FAVOR') {
       const target = getPlayerById(targetId);
       if (target && target.alive && target.hand.length > 0) {
         triggerPlayerFx(player.id, 'favor', 1400);
@@ -578,7 +639,7 @@
       }
     }
 
-    if (card.type === 'SUDO') {
+    if (effectiveType === 'SUDO') {
       if (getActiveEnvId() === 'PRIORITY' && state.env) {
         state.env.priorityBonusPlayerId = player.id;
       }
@@ -602,7 +663,7 @@
       }
     }
 
-    if (card.type === 'GARBAGE') {
+    if (effectiveType === 'GARBAGE') {
       const actionDiscard = state.discard.filter((c) => CARD_TYPES[c.type]?.category === 'action' && c.uid !== card.uid);
       if (actionDiscard.length > 0) {
         let chosen;
@@ -839,6 +900,26 @@
     await delay(350);
   }
 
+  // ZOMBIE PROCESS (Opsi C): membangkitkan 1 kartu acak non-KERNEL_PANIC dari discard pile ke tangan pemain
+  async function reviveZombieCardFromDiscard(player) {
+    const state = runtime.state;
+    if (!player || !player.alive || getActiveEnvId() !== 'ZOMBIE') return;
+    const candidates = state.discard
+      .map((card, idx) => ({ card, idx }))
+      .filter(({ card }) => card && card.type !== 'KERNEL_PANIC');
+    if (candidates.length === 0) return;
+
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    const [revived] = state.discard.splice(picked.idx, 1);
+    if (!revived) return;
+
+    triggerPlayerFx(player.id, 'defuse', 1200);
+    if (G.animateCardDraw) await G.animateCardDraw(revived.type, player.id);
+    player.hand.push(revived);
+    renderAll();
+    await delay(250);
+  }
+
   async function triggerMemoryLeakWave() {
     const state = runtime.state;
     const alivePlayers = state.players.filter((p) => p.alive);
@@ -925,6 +1006,9 @@
     const player = getPlayerById(playerId);
 
     if (state.deck.length === 0) {
+      if (getActiveEnvId() === 'ZOMBIE') {
+        await reviveZombieCardFromDiscard(player);
+      }
       await endSingleTurn();
       return;
     }
@@ -949,6 +1033,10 @@
         await runBotTurnStep();
       }
       return;
+    }
+
+    if (player.alive && getActiveEnvId() === 'ZOMBIE') {
+      await reviveZombieCardFromDiscard(player);
     }
 
     await endSingleTurn();
@@ -1068,9 +1156,7 @@
     await delay(getActiveEnvId() === 'ROUND_ROBIN' ? 500 : 900);
 
     const fifoUid = getActiveEnvId() === 'FIFO' ? getFifoAllowedUid(bot) : null;
-    const canPlayCard = (c) =>
-      (fifoUid === null || c.uid === fifoUid) &&
-      !(bot.forkLocked && CARD_TYPES[c.type]?.category === 'action');
+    const canPlayCard = (c) => (fifoUid === null || c.uid === fifoUid) && !isDeadlockLockedCard(c);
 
     if (bot.knownTop === 'KERNEL_PANIC') {
       const escapeCard =
@@ -1101,15 +1187,17 @@
       return;
     }
 
-    const pair = findComboPair(bot.hand, fifoUid);
-    if (pair && targets.length > 0 && Math.random() < 0.45) {
-      const target = targets[Math.floor(Math.random() * targets.length)];
-      await playComboPair(bot.id, target.id, pair[0].type);
-      state.busy = false;
-      renderAll();
-      await delay(800);
-      await runBotTurnStep();
-      return;
+    if (getActiveEnvId() !== 'DEADLOCK') {
+      const pair = findComboPair(bot.hand, fifoUid);
+      if (pair && targets.length > 0 && Math.random() < 0.45) {
+        const target = targets[Math.floor(Math.random() * targets.length)];
+        await playComboPair(bot.id, target.id, pair[0].type);
+        state.busy = false;
+        renderAll();
+        await delay(800);
+        await runBotTurnStep();
+        return;
+      }
     }
 
     if (state.deck.length <= 12 || state.turnsRemaining > 1) {
@@ -1147,6 +1235,10 @@
     }
 
     if (me.forkLocked && meta.category === 'action') {
+      return;
+    }
+
+    if (isDeadlockLockedCard(card)) {
       return;
     }
 
@@ -1197,7 +1289,7 @@
       return;
     }
 
-    if (card.type === 'FAVOR' || card.type === 'SUDO') {
+    if ((card.type === 'FAVOR' || card.type === 'SUDO') && getActiveEnvId() !== 'RACE_CONDITION') {
       state.selectedCardUids = [];
       run(async () => {
         state.busy = true; renderAll();
@@ -1291,6 +1383,7 @@
 
     if (meta.category === 'defuse' || meta.category === 'nope') return;
     if (me.forkLocked && meta.category === 'action') return;
+    if (isDeadlockLockedCard(card)) return;
     if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
       const allowedUid = getFifoAllowedUid(me);
       if (allowedUid !== null && card.uid !== allowedUid) return;
@@ -1307,7 +1400,7 @@
       return;
     }
 
-    if (card.type === 'FAVOR' || card.type === 'SUDO') {
+    if ((card.type === 'FAVOR' || card.type === 'SUDO') && getActiveEnvId() !== 'RACE_CONDITION') {
       state.selectedCardUids = [];
       run(async () => {
         state.busy = true; renderAll();
@@ -1339,6 +1432,7 @@
     if (!card) return;
     const meta = CARD_TYPES[card.type];
     if (me.forkLocked && meta.category === 'action') return;
+    if (isDeadlockLockedCard(card)) return;
     if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
       const allowedUid = getFifoAllowedUid(me);
       if (allowedUid !== null && card.uid !== allowedUid) return;
