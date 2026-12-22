@@ -25,7 +25,7 @@
     askHumanNope,
   } = G;
 
-  const NEW_SPECIAL_TYPES = ['SUDO', 'FORK_BOMB', 'ROLLBACK', 'GARBAGE'];
+  const NEW_SPECIAL_TYPES = ['SUDO', 'FORK_BOMB', 'ROLLBACK', 'GARBAGE', 'TORVALDS', 'TURING'];
   const ENV_IDS = Object.keys(ENVIRONMENTS).filter((id) => id !== 'NORMAL');
 
   function pickRandomEnv(excludeId = null) {
@@ -44,6 +44,129 @@
 
   function getActiveEnvId() {
     return runtime.state?.env?.id || 'NORMAL';
+  }
+
+  function chooseBotEnvironmentId() {
+    const choices = Object.keys(ENVIRONMENTS).filter((id) => id !== getActiveEnvId());
+    return choices[Math.floor(Math.random() * choices.length)] || 'NORMAL';
+  }
+
+  function resolveTargetName(player, name) {
+    const normalized = String(name || '').trim().replace(/^["']|["']$/g, '').toLocaleLowerCase();
+    if (!normalized) return null;
+    const candidates = runtime.state.players.filter((target) =>
+      target.alive && target.id !== player.id && target.hand.length > 0
+    );
+    const byId = /^\d+$/.test(normalized)
+      ? candidates.find((target) => target.id === Number(normalized))
+      : null;
+    const matchingNames = candidates.filter((target) => target.name.toLocaleLowerCase() === normalized);
+    return byId || (matchingNames.length === 1 ? matchingNames[0] : null);
+  }
+
+  function parseTorvaldsCommand(input, player, mode = 'turn') {
+    const text = String(input || '').trim();
+    const separator = text.search(/\s/);
+    const command = (separator < 0 ? text : text.slice(0, separator)).toLocaleLowerCase().replace(/_/g, '-');
+    let argument = separator < 0 ? '' : text.slice(separator).trim();
+    if ((argument.startsWith('"') && argument.endsWith('"')) || (argument.startsWith("'") && argument.endsWith("'"))) {
+      argument = argument.slice(1, -1);
+    }
+
+    if (mode === 'reaction') {
+      if (command === 'firewall' || command === 'nope') return { kind: 'reaction', cardType: 'NOPE' };
+      if (command === 'rollback' || command === 'system-rollback') return { kind: 'reaction', cardType: 'ROLLBACK' };
+      return null;
+    }
+    if (mode === 'patch') return command === 'patch' || command === 'defuse' ? { kind: 'patch', cardType: 'DEFUSE' } : null;
+    if (mode !== 'turn') return null;
+
+    const actions = {
+      continue: 'SKIP',
+      skip: 'SKIP',
+      ddos: 'ATTACK',
+      attack: 'ATTACK',
+      'git-log': 'PEEK',
+      peek: 'PEEK',
+      rehash: 'SHUFFLE',
+      shuffle: 'SHUFFLE',
+      'pull-request': 'FAVOR',
+      favor: 'FAVOR',
+      sudo: 'SUDO',
+      'stack-overflow': 'FORK_BOMB',
+      'fork-bomb': 'FORK_BOMB',
+      'garbage-collector': 'GARBAGE',
+      garbage: 'GARBAGE',
+      bug: 'BUG',
+      cookie: 'COOKIE',
+      phishing: 'PHISHING',
+      spam: 'SPAM',
+      steal: 'BUG',
+    };
+
+    if (command === 'env' || command === 'environment' || command === 'turing') {
+      const requested = argument.toLocaleUpperCase().replace(/[\s-]+/g, '_');
+      const env = Object.values(ENVIRONMENTS).find((candidate) =>
+        candidate.id === requested || candidate.name.toLocaleUpperCase().replace(/[\s-]+/g, '_') === requested
+      );
+      return env ? { kind: 'environment', environmentId: env.id } : null;
+    }
+
+    const cardType = actions[command];
+    if (!cardType) return null;
+    if (['FAVOR', 'SUDO', 'BUG', 'COOKIE', 'PHISHING', 'SPAM'].includes(cardType)) {
+      const target = resolveTargetName(player, argument);
+      if (!target) return null;
+      if (['BUG', 'COOKIE', 'PHISHING', 'SPAM'].includes(cardType)) {
+        return { kind: 'combo', cardType, targetId: target.id };
+      }
+      return { kind: 'action', cardType, targetId: target.id };
+    }
+    return { kind: 'action', cardType, targetId: null };
+  }
+
+  function setTorvaldsTyping(playerId) {
+    if (!runtime.state) return;
+    runtime.state.torvaldsTypingPlayerId = playerId;
+    renderAll();
+  }
+
+  async function getTorvaldsCommand(player, mode = 'turn', error = '') {
+    const state = runtime.state;
+    setTorvaldsTyping(player.id);
+    try {
+      if (player.isBot) {
+        await delay(700);
+        if (mode === 'reaction') return 'firewall';
+        if (mode === 'patch') return 'patch';
+        const target = runtime.state.players.find((candidate) =>
+          candidate.alive && candidate.id !== player.id && candidate.hand.length > 0
+        );
+        return target ? `steal ${target.id}` : 'continue';
+      }
+      if (isOnline() && isHost() && player.id !== localPlayerId()) {
+        return await requestRemoteTorvaldsCommand(player, mode, error);
+      }
+      return await G.showTorvaldsTerminal({ mode, error });
+    } finally {
+      if (state && runtime.state === state && state.torvaldsTypingPlayerId === player.id) {
+        setTorvaldsTyping(null);
+      }
+    }
+  }
+
+  function setEnvironment(environmentId) {
+    const env = ENVIRONMENTS[environmentId];
+    if (!env || !runtime.state) return false;
+    runtime.state.env = {
+      id: environmentId,
+      turnsLeft: environmentId === 'NORMAL' ? NORMAL_CYCLE_TURNS : ENV_CYCLE_TURNS,
+      roundTurnsCompleted: 0,
+      priorityBonusPlayerId: null,
+      prioritySchedulePending: environmentId === 'PRIORITY',
+    };
+    G.Audio?.playEffect('ENV_SHIFT');
+    return true;
   }
 
   function getFifoAllowedUid(player) {
@@ -314,7 +437,7 @@
     return p.hand.splice(idx, 1)[0];
   }
 
-  async function playComboPair(actorId, targetId, cardType) {
+  async function playComboPair(actorId, targetId, cardType, virtualCard = null) {
     const state = runtime.state;
     const gameToken = runtime.gameToken;
     const actor = getPlayerById(actorId);
@@ -323,34 +446,35 @@
     if (target.hand.length === 0 || !G.isComboType(cardType)) return false;
 
     const pairs = actor.hand.filter((c) => c.type === cardType).sort((a, b) => a.uid - b.uid);
-    if (pairs.length < 2) return false;
+    if (!virtualCard && pairs.length < 2) return false;
+    if (virtualCard && (virtualCard.type !== 'TORVALDS' || !actor.hand.some((c) => c.uid === virtualCard.uid))) return false;
 
     if (getActiveEnvId() === 'FIFO') {
       const allowedUid = getFifoAllowedUid(actor);
-      if (allowedUid !== null && pairs[0].uid !== allowedUid) return false;
+      if (allowedUid !== null && (virtualCard ? virtualCard.uid : pairs[0].uid) !== allowedUid) return false;
     }
 
-    const pair = pairs.slice(0, 2);
+    const pair = virtualCard ? [virtualCard] : pairs.slice(0, 2);
 
     state.busy = true;
     state.selectedCardUids = [];
-    actor.hand = actor.hand.filter((c) => c.uid !== pair[0].uid && c.uid !== pair[1].uid);
+    actor.hand = actor.hand.filter((c) => !pair.some((played) => played.uid === c.uid));
     renderAll();
 
-    await G.animateCardPlay([pair[0].type, pair[1].type], actorId);
-    state.discard.push(pair[0], pair[1]);
+    await G.animateCardPlay(pair.map((played) => played.type), actorId);
+    state.discard.push(...pair);
     triggerPlayerFx(actorId, 'favor', 1500);
     triggerPlayerFx(targetId, 'favor', 1500);
     renderAll();
 
-    const cancelled = await resolveNopeChain(actorId, `pasangan ${CARD_TYPES[cardType].name}`, 'COMBO');
+    const cancelled = await resolveNopeChain(actorId, `pasangan ${CARD_TYPES[cardType].name}`, 'COMBO', virtualCard);
     if (cancelled || !target.alive || target.hand.length === 0) {
       state.busy = false;
       renderAll();
       return true;
     }
 
-    await G.cardFx('COMBO', { actorId, targetId });
+    await G.cardFx('COMBO', { actorId, targetId, colorType: cardType });
     const actorIsRemoteGuest = isOnline() && isHost() && !actor.isBot && actor.id !== localPlayerId();
     let pickedIndex;
     if (actorIsRemoteGuest) {
@@ -361,7 +485,7 @@
       const targetIsRemoteGuest = isOnline() && isHost() && !target.isBot && target.id !== localPlayerId();
       if (targetIsRemoteGuest) {
         await requestRemoteComboReveal(actor, target, pickedIndex);
-      } else if (selectedCard) {
+      } else if (selectedCard && !target.isBot) {
         await G.showStealPicker({
           count: target.hand.length,
           targetName: target.name,
@@ -431,15 +555,16 @@
   async function playActionCard(playerId, card, forcedTargetId = null) {
     const state = runtime.state;
     const player = getPlayerById(playerId);
-    const meta = CARD_TYPES[card.type];
+    const cardMeta = CARD_TYPES[card.type];
+    if (!player || !cardMeta) return;
     let targetId = null;
 
-    if (player.forkLocked && meta.category === 'action') {
+    if (player.forkLocked && cardMeta.category === 'action') {
       renderAll();
       return;
     }
 
-    if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
+    if (getActiveEnvId() === 'FIFO' && (cardMeta.category === 'action' || cardMeta.category === 'combo')) {
       const allowedUid = getFifoAllowedUid(player);
       if (allowedUid !== null && card.uid !== allowedUid) {
         renderAll();
@@ -449,7 +574,56 @@
 
     state.busy = true;
 
-    if (card.type === 'FAVOR' || card.type === 'SUDO') {
+    let effectType = card.type;
+    let environmentId = null;
+    if (card.type === 'TORVALDS') {
+      renderAll();
+      let parsed = null;
+      let error = '';
+      while (!parsed) {
+        const command = await getTorvaldsCommand(player, 'turn', error);
+        if (command === null) {
+          state.busy = false;
+          renderAll();
+          return;
+        }
+        parsed = parseTorvaldsCommand(command, player);
+        if (!parsed) error = 'Perintah atau target tidak valid. Coba lagi.';
+      }
+      if (parsed.kind === 'combo') {
+        state.busy = false;
+        const played = await playComboPair(playerId, parsed.targetId, parsed.cardType, card);
+        if (player.isBot && !state.gameOver) {
+          await delay(850);
+          await runBotTurnStep();
+        }
+        return played;
+      }
+      if (parsed.kind === 'environment') {
+        effectType = 'TURING';
+        environmentId = parsed.environmentId;
+      } else {
+        effectType = parsed.cardType;
+        forcedTargetId = parsed.targetId;
+      }
+    } else if (card.type === 'TURING') {
+      renderAll();
+      if (player.isBot) {
+        environmentId = chooseBotEnvironmentId();
+      } else if (isOnline() && isHost() && player.id !== localPlayerId()) {
+        environmentId = await requestRemoteEnvironment(player);
+      } else {
+        environmentId = await G.chooseEnvironment();
+      }
+      if (!environmentId || !ENVIRONMENTS[environmentId]) {
+        state.busy = false;
+        renderAll();
+        return;
+      }
+    }
+
+    const meta = CARD_TYPES[effectType] || cardMeta;
+    if (effectType === 'FAVOR' || effectType === 'SUDO') {
       const others = state.players.filter((p) => p.alive && p.id !== player.id && p.hand.length > 0);
       if (others.length === 0) {
         state.busy = false;
@@ -477,10 +651,10 @@
         targetId = (Math.random() < 0.75 ? sortedTargets[0] : others[Math.floor(Math.random() * others.length)]).id;
       }
       triggerPlayerFx(player.id, 'favor', 1600);
-      triggerPlayerFx(targetId, card.type === 'SUDO' ? 'attack' : 'favor', 1600);
+      triggerPlayerFx(targetId, effectType === 'SUDO' ? 'attack' : 'favor', 1600);
     }
 
-    if (card.type === 'GARBAGE') {
+    if (effectType === 'GARBAGE') {
       const actionDiscard = state.discard.filter((c) => CARD_TYPES[c.type]?.category === 'action');
       if (actionDiscard.length === 0) {
         state.busy = false;
@@ -495,9 +669,9 @@
     state.discard.push(card);
     renderAll();
 
-    const cancelled = card.type === 'SUDO'
+    const cancelled = effectType === 'SUDO'
       ? false
-      : await resolveNopeChain(player.id, meta.name, card.type, card);
+      : await resolveNopeChain(player.id, meta.name, effectType, card);
 
     if (cancelled) {
       state.busy = false;
@@ -509,27 +683,27 @@
       return;
     }
 
-    if (card.type !== 'ATTACK' && card.type !== 'FORK_BOMB') {
-      await G.cardFx(card.type, { actorId: player.id, targetId });
+    if (effectType !== 'ATTACK' && effectType !== 'FORK_BOMB') {
+      await G.cardFx(effectType, { actorId: player.id, targetId });
     }
 
-    if (card.type === 'SKIP') {
+    if (effectType === 'SKIP') {
       await endSingleTurn();
       return;
     }
 
-    if (card.type === 'ATTACK' || card.type === 'FORK_BOMB') {
+    if (effectType === 'ATTACK' || effectType === 'FORK_BOMB') {
       player.forkLocked = false;
-      state.turnsRemaining = card.type === 'ATTACK' && state.turnsRemaining > 1
+      state.turnsRemaining = effectType === 'ATTACK' && state.turnsRemaining > 1
         ? state.turnsRemaining + 2
         : 2;
       advanceToNextAlivePlayer();
       const victim = state.players[state.currentPlayerIdx];
-      if (card.type === 'FORK_BOMB') victim.forkLocked = true;
+      if (effectType === 'FORK_BOMB') victim.forkLocked = true;
       await stepEnvironmentTurn(true);
       if (checkGameOver()) return;
       triggerPlayerFx(victim.id, 'attack', 1500);
-      await G.cardFx(card.type, { actorId: player.id, targetId: victim.id });
+      await G.cardFx(effectType, { actorId: player.id, targetId: victim.id });
       state.busy = false;
       renderAll();
       if (victim.isBot && (!isOnline() || isHost())) {
@@ -539,12 +713,18 @@
       return;
     }
 
-    if (card.type === 'SHUFFLE') {
+    if (effectType === 'TURING') {
+      setEnvironment(environmentId);
+      await endSingleTurn();
+      return;
+    }
+
+    if (effectType === 'SHUFFLE') {
       shuffleArray(state.deck);
       clearKnownTops();
     }
 
-    if (card.type === 'PEEK') {
+    if (effectType === 'PEEK') {
       const top3 = state.deck.slice(0, 3);
       if (!player.isBot) {
         player.knownTop3 = top3.map((c) => c.type);
@@ -559,7 +739,7 @@
       }
     }
 
-    if (card.type === 'FAVOR') {
+    if (effectType === 'FAVOR') {
       const target = getPlayerById(targetId);
       if (target && target.alive && target.hand.length > 0) {
         triggerPlayerFx(player.id, 'favor', 1400);
@@ -578,7 +758,7 @@
       }
     }
 
-    if (card.type === 'SUDO') {
+    if (effectType === 'SUDO') {
       if (getActiveEnvId() === 'PRIORITY' && state.env) {
         state.env.priorityBonusPlayerId = player.id;
       }
@@ -602,7 +782,7 @@
       }
     }
 
-    if (card.type === 'GARBAGE') {
+    if (effectType === 'GARBAGE') {
       const actionDiscard = state.discard.filter((c) => CARD_TYPES[c.type]?.category === 'action' && c.uid !== card.uid);
       if (actionDiscard.length > 0) {
         let chosen;
@@ -633,63 +813,87 @@
   }
 
   function isReactionCard(card) {
-    return card && (card.type === 'NOPE' || card.type === 'ROLLBACK');
+    return card && (card.type === 'NOPE' || card.type === 'ROLLBACK' || card.type === 'TORVALDS');
   }
 
   async function resolveNopeChain(actorId, actionLabel, typeId, playedCard = null) {
     const state = runtime.state;
+    if (playedCard?.type === 'TORVALDS') return false;
     let isCancelled = false;
     let lastActorId = actorId;
     let lastPlayedCard = playedCard;
+    let lastPlayedEffectType = typeId;
     let rollbackTarget = null;
 
-    const recordReaction = (reactionCard) => {
-      if (lastPlayedCard?.type === 'ROLLBACK') rollbackTarget = null;
-      if (reactionCard.type === 'ROLLBACK') rollbackTarget = lastPlayedCard;
+    const recordReaction = (reactionCard, reactionType) => {
+      if (lastPlayedEffectType === 'ROLLBACK') rollbackTarget = null;
+      if (reactionType === 'ROLLBACK') rollbackTarget = lastPlayedCard;
       lastPlayedCard = reactionCard;
+      lastPlayedEffectType = reactionType;
     };
 
     while (true) {
       let someoneNoped = false;
-      const responder = await askNopeResponder(lastActorId, actionLabel);
+      const responder = await askNopeResponder(lastActorId, actionLabel, lastPlayedEffectType);
       if (responder) {
-        const reactionCard = responder.player.hand.find((c) => isReactionCard(c));
-        if (reactionCard) {
+        const reactionCard = responder.player.hand.find((c) => c.type === responder.reactionCardType);
+        let reactionType = responder.reactionType;
+        if (reactionCard?.type === 'TORVALDS' && reactionType === 'TORVALDS') {
+          let parsed = null;
+          let error = '';
+          while (!parsed) {
+            const command = await getTorvaldsCommand(responder.player, 'reaction', error);
+            if (command === null) break;
+            parsed = parseTorvaldsCommand(command, responder.player, 'reaction');
+            if (!parsed) error = 'Ketik firewall atau rollback.';
+          }
+          reactionType = parsed?.cardType || null;
+        }
+        if (reactionCard && reactionType) {
           removeCardFromHand(responder.player.id, reactionCard.uid);
           renderAll();
           await G.animateCardPlay([reactionCard.type], responder.player.id);
           state.discard.push(reactionCard);
           isCancelled = !isCancelled;
-          recordReaction(reactionCard);
+          recordReaction(reactionCard, reactionType);
           lastActorId = responder.player.id;
           someoneNoped = true;
           triggerPlayerFx(responder.player.id, 'nope', 1200);
           renderAll();
-          await G.cardFx(reactionCard.type, { actorId: responder.player.id });
+          await G.cardFx(reactionType, { actorId: responder.player.id });
 
           continue;
         }
       }
 
       const botsWithNope = state.players.filter(
-        (p) => p.isBot && p.alive && p.id !== lastActorId && p.hand.some((c) => isReactionCard(c))
+        (p) => p.isBot && p.alive && p.id !== lastActorId &&
+          p.hand.some((c) => isReactionCard(c) && (lastPlayedEffectType !== 'TURING' || c.type === 'TORVALDS'))
       );
       for (const bot of botsWithNope) {
         const chance = (typeId === 'ATTACK' || typeId === 'FORK_BOMB') ? 0.55 : typeId === 'FAVOR' ? 0.45 : 0.25;
         if (Math.random() < chance) {
+          const reactionCard = bot.hand.find((c) =>
+            isReactionCard(c) && (lastPlayedEffectType !== 'TURING' || c.type === 'TORVALDS')
+          );
+          if (reactionCard?.type === 'TORVALDS') setTorvaldsTyping(bot.id);
           await delay(650);
-          const reactionCard = bot.hand.find((c) => isReactionCard(c));
+          if (reactionCard?.type === 'TORVALDS' && state.torvaldsTypingPlayerId === bot.id) setTorvaldsTyping(null);
+          if (!reactionCard || !bot.hand.some((card) => card.uid === reactionCard.uid)) continue;
+          const reactionType = reactionCard.type === 'TORVALDS'
+            ? (isCancelled ? 'ROLLBACK' : 'NOPE')
+            : reactionCard.type;
           removeCardFromHand(bot.id, reactionCard.uid);
           renderAll();
           await G.animateCardPlay([reactionCard.type], bot.id);
           state.discard.push(reactionCard);
           isCancelled = !isCancelled;
-          recordReaction(reactionCard);
+          recordReaction(reactionCard, reactionType);
           lastActorId = bot.id;
           someoneNoped = true;
           triggerPlayerFx(bot.id, 'nope', 1200);
           renderAll();
-          await G.cardFx(reactionCard.type, { actorId: bot.id });
+          await G.cardFx(reactionType, { actorId: bot.id });
 
           break;
         }
@@ -710,11 +914,13 @@
     return isCancelled;
   }
 
-  async function askNopeResponder(lastActorId, actionLabel) {
+  async function askNopeResponder(lastActorId, actionLabel, currentEffectType) {
     const state = runtime.state;
     const local = localPlayer();
-    const localNope = local?.hand.find((c) => isReactionCard(c));
-    const canPromptLocal = !!(local && local.alive && local.id !== lastActorId && localNope && (!isOnline() || isHost()));
+    const canReact = (card) => isReactionCard(card) &&
+      (currentEffectType !== 'TURING' || card.type === 'TORVALDS');
+    const localChoices = local ? [...new Set(local.hand.filter(canReact).map((c) => c.type))] : [];
+    const canPromptLocal = !!(local && local.alive && local.id !== lastActorId && localChoices.length > 0 && (!isOnline() || isHost()));
     const net = G.online?.NET;
     const remotePlayers = isOnline() && isHost()
       ? state.players.filter((p) =>
@@ -722,7 +928,7 @@
         p.alive &&
         p.id !== lastActorId &&
         p.peerId &&
-        p.hand.some((c) => isReactionCard(c)) &&
+        p.hand.some(canReact) &&
         net?.hostConns?.has(p.peerId)
       )
       : [];
@@ -732,7 +938,13 @@
     const actorName = getPlayerById(lastActorId)?.name || 'Pemain';
     const description = `${actorName} memainkan ${actionLabel}.`;
     if (remotePlayers.length === 0) {
-      return await askHumanNope(description) ? { player: local, reqId: null } : null;
+      const reaction = await askHumanNope(description, localChoices);
+      return reaction ? {
+        player: local,
+        reactionCardType: reaction.cardType,
+        reactionType: reaction.reactionType,
+        reqId: null,
+      } : null;
     }
 
     runtime._pendingReqs = runtime._pendingReqs || new Map();
@@ -740,22 +952,38 @@
     const remoteWinner = new Promise((resolve) => { resolveRemoteWinner = resolve; });
     const requests = remotePlayers.map((player) => {
       const reqId = `nope_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const choices = [...new Set(player.hand.filter(canReact).map((c) => c.type))];
       runtime._pendingReqs.set(reqId, (payload) => {
-        const card = player.hand.find((c) => isReactionCard(c));
-        if (payload?.used && player.alive && card) {
-          resolveRemoteWinner({ player, reqId });
+        const reaction = payload?.reaction;
+        const cardType = reaction?.cardType;
+        const reactionType = reaction?.reactionType;
+        const card = player.hand.find((c) => c.type === cardType && isReactionCard(c));
+        const validEffect = cardType === 'TORVALDS'
+          ? reactionType === 'NOPE' || reactionType === 'ROLLBACK'
+          : reactionType === cardType;
+        if (choices.includes(cardType) && validEffect && player.alive && card) {
+          resolveRemoteWinner({ player, reactionCardType: cardType, reactionType, reqId });
         }
       });
-      G.online.sendRequestToGuest(player.peerId, { reqId, kind: 'nope-choice', description });
+      G.online.sendRequestToGuest(player.peerId, { reqId, kind: 'nope-choice', description, choices });
       return { player, reqId };
     });
 
     const localWinner = canPromptLocal
-      ? askHumanNope(description).then((used) => used ? { player: local, reqId: null } : new Promise(() => {}))
+      ? askHumanNope(description, localChoices).then((reaction) => reaction
+        ? {
+          player: local,
+          reactionCardType: reaction.cardType,
+          reactionType: reaction.reactionType,
+          reqId: null,
+        }
+        : new Promise(() => {}))
       : new Promise(() => {});
     let timeoutId;
     const timeout = new Promise((resolve) => {
-      timeoutId = setTimeout(() => resolve(null), 3500);
+      const needsTerminal = localChoices.includes('TORVALDS') ||
+        remotePlayers.some((player) => player.hand.some((card) => card.type === 'TORVALDS'));
+      timeoutId = setTimeout(() => resolve(null), needsTerminal ? 20000 : 3500);
     });
     const winner = await Promise.race([localWinner, remoteWinner, timeout]);
     clearTimeout(timeoutId);
@@ -763,9 +991,10 @@
     requests.forEach(({ player, reqId }) => {
       if (reqId === winner?.reqId) return;
       runtime._pendingReqs.delete(reqId);
+      if (state.torvaldsTypingPlayerId === player.id) setTorvaldsTyping(null);
       G.online.sendRequestToGuest(player.peerId, { reqId, kind: 'nope-cancel' });
     });
-    if (canPromptLocal && winner?.player.id !== local.id) G.resolveActiveNope(false);
+    if (canPromptLocal && winner?.player.id !== local.id) G.resolveActiveNope(null);
     return winner;
   }
 
@@ -784,21 +1013,33 @@
     await delay(450);
 
     const defuseCard = player.hand.find((c) => c.type === 'DEFUSE');
-    let shouldDefuse = Boolean(defuseCard);
+    const torvaldsCard = player.hand.find((c) => c.type === 'TORVALDS');
+    let defuseType = null;
+    if (player.isBot) {
+      if (defuseCard) {
+        defuseType = 'DEFUSE';
+      } else if (torvaldsCard) {
+        setTorvaldsTyping(player.id);
+        await delay(700);
+        if (state.torvaldsTypingPlayerId === player.id) setTorvaldsTyping(null);
+        defuseType = 'TORVALDS';
+      }
+    }
 
     if (!player.isBot) {
       if (isOnline() && isHost() && player.id !== localPlayerId()) {
         const r = await requestRemoteDefuse(player);
-        shouldDefuse = !!r.used && !!defuseCard;
+        defuseType = r.cardType;
         player._remoteInsertIdx = Math.max(0, Math.min(runtime.state.deck.length, Number(r.insertIdx || 0)));
       } else if (isOnline() && !isHost() && player.id === localPlayerId()) {
-        shouldDefuse = false;
+        defuseType = null;
       } else {
-        shouldDefuse = await G.askHumanDefuse(Boolean(defuseCard));
+        defuseType = await G.askHumanDefuse(Boolean(defuseCard), Boolean(torvaldsCard));
       }
     }
 
-    if (!shouldDefuse || !defuseCard) {
+    const protectionCard = defuseType === 'DEFUSE' ? defuseCard : defuseType === 'TORVALDS' ? torvaldsCard : null;
+    if (!protectionCard) {
       player.panicPending = false;
       player.alive = false;
       player.forkLocked = false;
@@ -812,10 +1053,10 @@
       return;
     }
 
-    removeCardFromHand(player.id, defuseCard.uid);
+    removeCardFromHand(player.id, protectionCard.uid);
     renderAll();
-    await G.animateCardPlay(['DEFUSE'], player.id);
-    state.discard.push(defuseCard);
+    await G.animateCardPlay([protectionCard.type], player.id);
+    state.discard.push(protectionCard);
     player.panicPending = false;
     triggerPlayerFx(player.id, 'defuse', 1500);
     renderAll();
@@ -882,6 +1123,11 @@
     if (!state || !state.env || state.gameOver) return;
 
     if (!fullTurnEnded) return;
+
+    if (state.env.prioritySchedulePending) {
+      state.env.prioritySchedulePending = false;
+      applyPrioritySchedulingOrder();
+    }
 
     const aliveCount = state.players.filter((p) => p.alive).length;
     if (aliveCount <= 1) return;
@@ -1101,6 +1347,18 @@
       return;
     }
 
+    const turingCard = bot.hand.find((c) => canPlayCard(c) && c.type === 'TURING');
+    if (turingCard && Math.random() < 0.35) {
+      await playActionCard(bot.id, turingCard);
+      return;
+    }
+
+    const torvaldsCard = bot.hand.find((c) => canPlayCard(c) && c.type === 'TORVALDS');
+    if (torvaldsCard && Math.random() < 0.35) {
+      await playActionCard(bot.id, torvaldsCard);
+      return;
+    }
+
     const pair = findComboPair(bot.hand, fifoUid);
     if (pair && targets.length > 0 && Math.random() < 0.45) {
       const target = targets[Math.floor(Math.random() * targets.length)];
@@ -1135,7 +1393,8 @@
   function handlePlayerCardClick(card) {
     const state = runtime.state;
     if (isReactionCard(card) && G.isNopeWindowOpen && G.isNopeWindowOpen()) {
-      G.resolveActiveNope(true);
+      if (card.type === 'TORVALDS') $('btn-use-torvalds-nope')?.click();
+      else G.resolveActiveNope(card.type);
       return;
     }
     const me = localPlayer();
@@ -1525,6 +1784,7 @@
       currentPlayerIdx: st.currentPlayerIdx,
       turnsRemaining: st.turnsRemaining,
       busy: !!st.busy,
+      torvaldsTypingPlayerId: st.torvaldsTypingPlayerId ?? null,
       selectedCardUids: [],
       gameOver: !!st.gameOver,
       winnerId: st.winnerId ?? null,
@@ -1888,21 +2148,59 @@
     const reqId = data.reqId;
     if (!reqId || !runtime._pendingReqs) return;
     const fn = runtime._pendingReqs.get(reqId);
-    if (fn) { runtime._pendingReqs.delete(reqId); fn(data); }
+    if (!fn) return;
+    const player = runtime.state?.players.find((candidate) => candidate.peerId === peerId);
+    if (data.status === 'torvalds-typing') {
+      if (player?.alive) setTorvaldsTyping(player.id);
+      return;
+    }
+    if (data.status === 'torvalds-done') {
+      if (player && runtime.state?.torvaldsTypingPlayerId === player.id) setTorvaldsTyping(null);
+      return;
+    }
+    if (player && runtime.state?.torvaldsTypingPlayerId === player.id) setTorvaldsTyping(null);
+    runtime._pendingReqs.delete(reqId);
+    fn(data);
   }
 
   async function handleGuestRequest(data) {
     if (data.kind === 'nope-choice') {
-      const used = await G.askHumanNope(data.description || 'Pemain memainkan kartu aksi.');
-      G.online.sendResponse({ reqId: data.reqId, used });
+      const choices = Array.isArray(data.choices)
+        ? data.choices.filter((type) => ['NOPE', 'ROLLBACK', 'TORVALDS'].includes(type))
+        : [];
+      runtime.activeGuestRequestId = data.reqId;
+      let reaction;
+      try {
+        reaction = await G.askHumanNope(data.description || 'Pemain memainkan kartu aksi.', choices);
+      } finally {
+        runtime.activeGuestRequestId = null;
+      }
+      G.online.sendResponse({ reqId: data.reqId, reaction });
       return;
     }
     if (data.kind === 'nope-cancel') {
-      G.resolveActiveNope(false);
+      G.resolveActiveNope(null);
       return;
     }
     if (data.kind === 'combo-cancel') {
       G.cancelStealPicker();
+      return;
+    }
+    if (data.kind === 'torvalds-command') {
+      const mode = ['turn', 'reaction', 'patch'].includes(data.mode) ? data.mode : 'turn';
+      runtime.activeGuestRequestId = data.reqId;
+      let command;
+      try {
+        command = await G.showTorvaldsTerminal({ mode, error: data.error || '' });
+      } finally {
+        runtime.activeGuestRequestId = null;
+      }
+      G.online.sendResponse({ reqId: data.reqId, command });
+      return;
+    }
+    if (data.kind === 'turing-environment') {
+      const environmentId = await G.chooseEnvironment();
+      G.online.sendResponse({ reqId: data.reqId, environmentId });
       return;
     }
     if (data.kind === 'favor-give') {
@@ -1948,10 +2246,16 @@
       return;
     }
     if (data.kind === 'defuse-choice') {
-      const used = await G.askHumanDefuse(!!data.hasDefuse);
+      runtime.activeGuestRequestId = data.reqId;
+      let cardType;
+      try {
+        cardType = await G.askHumanDefuse(!!data.hasDefuse, !!data.hasTorvalds);
+      } finally {
+        runtime.activeGuestRequestId = null;
+      }
       let insertIdx = 0;
-      if (used) insertIdx = await G.showDefuseModal(data.deckSize || 0);
-      G.online.sendResponse({ reqId: data.reqId, used, insertIdx });
+      if (cardType) insertIdx = await G.showDefuseModal(data.deckSize || 0);
+      G.online.sendResponse({ reqId: data.reqId, cardType, insertIdx });
       return;
     }
     if (data.kind === 'peek') {
@@ -1976,6 +2280,10 @@
         btn.title = `${meta.name} — ${meta.desc || ''}`;
         const img = document.createElement('img');
         img.src = assetUrl(ASSETS.cards[card.type]);
+        img.onerror = () => {
+          img.onerror = null;
+          img.src = assetUrl(ASSETS.cardBack);
+        };
         img.alt = meta.name;
         img.className = 'block w-full object-contain';
         img.style.aspectRatio = '5 / 7';
@@ -1997,13 +2305,60 @@
       const net = G.online?.NET;
       const peer = net?.players?.find(p => p.id === targetPlayer.id);
       const hasDefuse = targetPlayer.hand.some(c => c.type === 'DEFUSE');
-      if (!peer || !peer.peerId) { resolve({ used: false, insertIdx: 0 }); return; }
+      const hasTorvalds = targetPlayer.hand.some(c => c.type === 'TORVALDS');
+      if (!peer || !peer.peerId) { resolve({ cardType: null, insertIdx: 0 }); return; }
       const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       runtime._pendingReqs = runtime._pendingReqs || new Map();
-      runtime._pendingReqs.set(reqId, (payload) => resolve({ used: !!payload?.used && hasDefuse, insertIdx: Number(payload?.insertIdx || 0) }));
-      G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'defuse-choice', hasDefuse, deckSize: runtime.state.deck.length });
+      runtime._pendingReqs.set(reqId, (payload) => {
+        const cardType = payload?.cardType;
+        const valid = (cardType === 'DEFUSE' && hasDefuse) || (cardType === 'TORVALDS' && hasTorvalds);
+        resolve({ cardType: valid ? cardType : null, insertIdx: Number(payload?.insertIdx || 0) });
+      });
+      G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'defuse-choice', hasDefuse, hasTorvalds, deckSize: runtime.state.deck.length });
       setTimeout(() => {
-        if (runtime._pendingReqs && runtime._pendingReqs.has(reqId)) { runtime._pendingReqs.delete(reqId); resolve({ used: false, insertIdx: 0 }); }
+        if (runtime._pendingReqs && runtime._pendingReqs.has(reqId)) {
+          runtime._pendingReqs.delete(reqId);
+          if (runtime.state?.torvaldsTypingPlayerId === targetPlayer.id) setTorvaldsTyping(null);
+          resolve({ cardType: null, insertIdx: 0 });
+        }
+      }, 20000);
+    });
+  }
+
+  function requestRemoteTorvaldsCommand(player, mode, error = '') {
+    return new Promise((resolve) => {
+      const peer = G.online?.NET?.players?.find((candidate) => candidate.id === player.id);
+      if (!peer?.peerId) { resolve(null); return; }
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      runtime._pendingReqs = runtime._pendingReqs || new Map();
+      runtime._pendingReqs.set(reqId, (payload) => resolve(typeof payload?.command === 'string' ? payload.command : null));
+      G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'torvalds-command', mode, error });
+      setTimeout(() => {
+        if (runtime._pendingReqs?.has(reqId)) {
+          runtime._pendingReqs.delete(reqId);
+          resolve(null);
+        }
+      }, 20000);
+    });
+  }
+
+  function requestRemoteEnvironment(player) {
+    return new Promise((resolve) => {
+      const peer = G.online?.NET?.players?.find((candidate) => candidate.id === player.id);
+      if (!peer?.peerId) { resolve(null); return; }
+      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      runtime._pendingReqs = runtime._pendingReqs || new Map();
+      runtime._pendingReqs.set(reqId, (payload) => {
+        resolve(typeof payload?.environmentId === 'string' && ENVIRONMENTS[payload.environmentId]
+          ? payload.environmentId
+          : null);
+      });
+      G.online.sendRequestToGuest(peer.peerId, { reqId, kind: 'turing-environment' });
+      setTimeout(() => {
+        if (runtime._pendingReqs?.has(reqId)) {
+          runtime._pendingReqs.delete(reqId);
+          resolve(null);
+        }
       }, 20000);
     });
   }
@@ -2472,6 +2827,12 @@
   const lobbyCardImgs = [...document.querySelectorAll('[data-lobby-random-card]')];
   const lobbyCardTypes = Object.keys(ASSETS.cards).filter((type) => type !== 'KERNEL_PANIC');
   shuffleArray(lobbyCardTypes);
-  lobbyCardImgs.forEach((img, index) => { img.src = assetUrl(ASSETS.cards[lobbyCardTypes[index % lobbyCardTypes.length]]); });
+  lobbyCardImgs.forEach((img, index) => {
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = assetUrl(ASSETS.cardBack);
+    };
+    img.src = assetUrl(ASSETS.cards[lobbyCardTypes[index % lobbyCardTypes.length]]);
+  });
   setupDeckArt();
 })();

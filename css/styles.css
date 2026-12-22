@@ -919,8 +919,46 @@ body[data-environment="MEMORY_LEAK"] #game-screen {
 
 #player-hand .playing-card.rare-sudo { --rare-accent: #fbbf24; }
 #player-hand .playing-card.rare-garbage { --rare-accent: #c084fc; }
-#player-hand .playing-card.rare-stack-overflow { --rare-accent: #22d3ee; }
+#player-hand .playing-card.rare-stack-overflow { --rare-accent: #fbbf24; }
 #player-hand .playing-card.rare-rollback { --rare-accent: #34d399; }
+#player-hand .playing-card.rare-torvalds {
+  --rare-accent: #d6aa59;
+  --rare-accent-secondary: #4ade80;
+}
+#player-hand .playing-card.rare-turing {
+  --rare-accent: #d6aa59;
+  --rare-accent-secondary: #38bdf8;
+  --rare-accent-tertiary: #a78bfa;
+}
+
+#player-hand .playing-card.rare-torvalds::before,
+#player-hand .playing-card.rare-turing::before {
+  inset: -3px;
+  border-width: 2px;
+  box-shadow:
+    0 0 12px var(--rare-accent),
+    0 0 26px var(--rare-accent-secondary),
+    inset 0 0 12px var(--rare-accent);
+  animation: rare-card-legendary-aura 1.8s ease-in-out infinite;
+}
+
+#player-hand .playing-card.rare-torvalds::after,
+#player-hand .playing-card.rare-turing::after {
+  inset: -9px;
+  border-color: var(--rare-accent-secondary);
+  box-shadow:
+    0 0 12px var(--rare-accent-secondary),
+    0 0 24px var(--rare-accent);
+  animation: rare-card-legendary-pulse 2.4s ease-out infinite;
+}
+
+#player-hand .playing-card.rare-turing::after {
+  border-color: var(--rare-accent-tertiary);
+  box-shadow:
+    0 0 12px var(--rare-accent-tertiary),
+    0 0 24px var(--rare-accent-secondary),
+    0 0 36px var(--rare-accent);
+}
 
 @keyframes rare-card-aura {
   0%, 100% { opacity: 0.65; }
@@ -931,6 +969,17 @@ body[data-environment="MEMORY_LEAK"] #game-screen {
   0% { opacity: 0; transform: scale(0.98); }
   35% { opacity: 0.7; }
   100% { opacity: 0; transform: scale(1.06); }
+}
+
+@keyframes rare-card-legendary-aura {
+  0%, 100% { opacity: .8; filter: brightness(1); }
+  50% { opacity: 1; filter: brightness(1.3); }
+}
+
+@keyframes rare-card-legendary-pulse {
+  0% { opacity: 0; transform: scale(.96); }
+  28% { opacity: .9; }
+  100% { opacity: 0; transform: scale(1.13); }
 }
 
 #player-hand .playing-card.is-new {
@@ -1319,6 +1368,142 @@ body[data-environment="MEMORY_LEAK"] #game-screen {
   animation: kc-streak 0.5s ease-out forwards;
 }
 
+.kc-card-landing-fx {
+  position: fixed;
+  z-index: 140;
+  width: clamp(140px, 30vw, 210px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  --c: #d6aa59;
+  --accent: #38bdf8;
+}
+
+.terminal-burst {
+  position: relative;
+  width: 78%;
+  height: 62%;
+  overflow: hidden;
+  border: 2px solid var(--c);
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(2, 6, 23, .96), rgba(6, 30, 26, .94));
+  box-shadow: 0 0 14px var(--c), inset 0 0 22px rgba(74, 222, 128, .22);
+  animation: torvalds-window-pop 1.2s cubic-bezier(.15, .8, .25, 1) both;
+}
+
+.terminal-burst::after {
+  content: "";
+  position: absolute;
+  inset: -35% 0 auto;
+  height: 22%;
+  background: linear-gradient(transparent, rgba(74, 222, 128, .45), transparent);
+  animation: torvalds-scan 1s ease-in-out 2;
+}
+
+.terminal-burst-bar {
+  display: block;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(214, 170, 89, .45);
+  color: var(--c);
+  font: 800 10px/1.2 monospace;
+}
+
+.terminal-burst-line {
+  display: block;
+  width: 56%;
+  height: 3px;
+  margin: 8px 0 0 12px;
+  border-radius: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  animation: torvalds-line-in .55s ease-out both;
+}
+
+.terminal-burst-line:nth-of-type(3) { width: 72%; animation-delay: .12s; }
+.terminal-burst-line:nth-of-type(4) { width: 40%; animation-delay: .24s; }
+
+.terminal-burst-cursor {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  color: #dcfce7;
+  font: 800 12px/1 monospace;
+  animation: torvalds-cursor-blink .55s steps(2, start) 3;
+}
+
+.turing-burst-ring {
+  position: absolute;
+  width: 72%;
+  height: 72%;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 14px var(--accent), inset 0 0 14px rgba(56, 189, 248, .18);
+  animation: turing-ring-expand 1.25s cubic-bezier(.1, .7, .2, 1) both;
+}
+
+.turing-burst-ring:nth-child(2) {
+  width: 55%;
+  height: 88%;
+  border-color: var(--c);
+  animation-delay: .08s;
+}
+
+.turing-burst-ring:nth-child(3) {
+  width: 88%;
+  height: 54%;
+  border-color: #a78bfa;
+  animation-delay: .16s;
+}
+
+.turing-burst-core {
+  display: grid;
+  width: 35%;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 2px solid var(--c);
+  border-radius: 50%;
+  background: rgba(15, 23, 42, .88);
+  box-shadow: 0 0 22px var(--c), 0 0 38px var(--accent);
+  color: #fef3c7;
+  font: 900 clamp(24px, 6vw, 42px)/1 monospace;
+  animation: turing-core-pulse 1.25s ease-out both;
+}
+
+@keyframes torvalds-window-pop {
+  0% { opacity: 0; transform: scale(.45) rotate(-8deg); }
+  25% { opacity: 1; transform: scale(1.08) rotate(2deg); }
+  72% { opacity: 1; transform: scale(1) rotate(0); }
+  100% { opacity: 0; transform: scale(1.18) rotate(0); }
+}
+
+@keyframes torvalds-scan {
+  to { transform: translateY(650%); }
+}
+
+@keyframes torvalds-line-in {
+  from { opacity: 0; transform: scaleX(.1); transform-origin: left; }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes torvalds-cursor-blink {
+  to { opacity: 0; }
+}
+
+@keyframes turing-ring-expand {
+  0% { opacity: 0; transform: scale(.4) rotate(-30deg); }
+  22% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.2) rotate(35deg); }
+}
+
+@keyframes turing-core-pulse {
+  0% { opacity: 0; transform: scale(.35); }
+  28% { opacity: 1; transform: scale(1.15); }
+  60% { transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.28); }
+}
+
 @keyframes kc-elem-pop {
   0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.25) rotate(-12deg); }
   25%  { opacity: 1; transform: translate(-50%, -50%) scale(1.18) rotate(4deg); }
@@ -1454,6 +1639,13 @@ body[data-environment="MEMORY_LEAK"] #game-screen {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .kc-card-landing-fx *,
+  .kc-card-landing-fx::before,
+  .kc-card-landing-fx::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
   #player-hand .playing-card.is-rare::before,
   #player-hand .playing-card.is-rare::after {
     animation: none;
