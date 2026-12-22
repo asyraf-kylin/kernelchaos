@@ -631,6 +631,18 @@ body[data-environment="MEMORY_LEAK"] #game-screen {
   --game-env-glow: rgba(244, 63, 94, .2);
 }
 
+body[data-environment="ZOMBIE"] #game-screen {
+  --game-env-glow: rgba(52, 211, 153, .2);
+}
+
+body[data-environment="DEADLOCK"] #game-screen {
+  --game-env-glow: rgba(249, 115, 22, .2);
+}
+
+body[data-environment="RACE_CONDITION"] #game-screen {
+  --game-env-glow: rgba(250, 204, 21, .2);
+}
+
 /* Opponent Seats */
 .bot-seat {
   position: relative;
@@ -1585,6 +1597,9 @@ body[data-environment="MEMORY_LEAK"] #game-screen {
 .env-edge-fx.is-priority { --env-edge-rgb: 56, 189, 248; }
 .env-edge-fx.is-fifo { --env-edge-rgb: 192, 132, 252; }
 .env-edge-fx.is-leak { --env-edge-rgb: 251, 113, 133; }
+.env-edge-fx.is-zombie { --env-edge-rgb: 52, 211, 153; }
+.env-edge-fx.is-deadlock { --env-edge-rgb: 249, 115, 22; }
+.env-edge-fx.is-race { --env-edge-rgb: 250, 204, 21; }
 
 .env-edge-vignette,
 .env-edge-frame,

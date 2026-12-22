@@ -52,16 +52,16 @@ env zombie-process
 
 Environment aktif mengubah aturan untuk sementara. **NORMAL** memiliki hitung mundur 4 giliran; environment khusus memiliki hitung mundur 8 giliran. TURING atau perintah environment TORVALDS dapat langsung mengganti environment dan mengatur ulang hitung mundurnya.
 
-| Environment | Aturan |
-| --- | --- |
-| **NORMAL** | Aturan dasar tanpa efek environment khusus. |
-| **ROUND ROBIN** | Setiap pemain memiliki 5 detik untuk bertindak. Jika waktunya habis, sistem otomatis menarik satu kartu untuk pemain tersebut. |
-| **PRIORITY SCHEDULING** | Pada awal putaran baru, urutan pemain ditentukan berdasarkan jumlah kartu di tangan: pemain dengan kartu paling sedikit mendapat giliran lebih dulu. SUDO dapat memotong antrean ke posisi terdepan. |
-| **FIFO / QUEUE** | Hanya kartu Action atau Combo paling lama (paling kiri dalam antrean tangan) yang boleh dimainkan. PATCH, FIREWALL, SYSTEM ROLLBACK, dan menarik kartu tetap bebas. |
-| **MEMORY LEAK** | Setelah satu putaran penuh selesai, semua pemain yang masih hidup menarik satu kartu tambahan secara berurutan. |
-| **ZOMBIE PROCESS** | Setiap kali pemain menarik kartu, satu kartu acak selain KERNEL PANIC dari discard pile ikut kembali ke tangannya, jika tersedia. |
-| **DEADLOCK** | PULL REQUEST, SUDO, DDOS, STACK OVERFLOW, dan semua kartu Combo terkunci selama environment ini aktif. |
-| **RACE CONDITION** | Saat kartu Action dimainkan, ada peluang 50% efeknya tertukar dengan efek kartu Action teratas di discard pile. |
+| Environment | Warna UI | Aturan |
+| --- | --- | --- |
+| **NORMAL** | 🩵 Cyan (`#22D3EE`) | Aturan dasar tanpa efek environment khusus. |
+| **ROUND ROBIN** | 🟠 Amber (`#FBBF24`) | Setiap pemain memiliki 5 detik untuk bertindak. Jika waktunya habis, sistem otomatis menarik satu kartu untuk pemain tersebut. |
+| **PRIORITY SCHEDULING** | 🔵 Biru langit (`#38BDF8`) | Pada awal putaran baru, urutan pemain ditentukan berdasarkan jumlah kartu di tangan: pemain dengan kartu paling sedikit mendapat giliran lebih dulu. SUDO dapat memotong antrean ke posisi terdepan. |
+| **FIFO / QUEUE** | 🟣 Ungu (`#C084FC`) | Hanya kartu Action atau Combo paling lama (paling kiri dalam antrean tangan) yang boleh dimainkan. PATCH, FIREWALL, SYSTEM ROLLBACK, dan menarik kartu tetap bebas. |
+| **MEMORY LEAK** | 🩷 Rose (`#FB7185`) | Setelah satu putaran penuh selesai, semua pemain yang masih hidup menarik satu kartu tambahan secara berurutan. |
+| **ZOMBIE PROCESS** | 🟢 Emerald (`#34D399`) | Setiap kali pemain menarik kartu, satu kartu acak selain KERNEL PANIC dari discard pile ikut kembali ke tangannya, jika tersedia. |
+| **DEADLOCK** | 🟠 Oranye (`#F97316`) | PULL REQUEST, SUDO, DDOS, STACK OVERFLOW, dan semua kartu Combo terkunci selama environment ini aktif. |
+| **RACE CONDITION** | 🟡 Kuning (`#FACC15`) | Saat kartu Action dimainkan, ada peluang 50% efeknya tertukar dengan efek kartu Action teratas di discard pile. |
 
 ## Respons dan pembatalan
 
