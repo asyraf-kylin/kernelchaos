@@ -53,11 +53,11 @@ window.Game = window.Game || {};
     PHISHING: { name: 'PHISHING', desc: 'Kombo 2 kartu sama: pilih 1 kartu tertutup dari lawan tanpa melihat isinya.', category: 'combo' },
     SPAM: { name: 'SPAM', desc: 'Kombo 2 kartu sama: pilih 1 kartu tertutup dari lawan tanpa melihat isinya.', category: 'combo' },
     SUDO: { name: 'SUDO', desc: 'Pilih 1 lawan dan ambil 1 kartu pilihannya secara paksa. Kebal terhadap Firewall.', category: 'action' },
-    FORK_BOMB: { name: 'STACK OVERFLOW', desc: 'Akhiri giliran. Lawan berikutnya wajib menarik 2 kartu tanpa bisa memainkan kartu Action.', category: 'action' },
+    FORK_BOMB: { name: 'STACK OVERFLOW', desc: 'Akhiri giliran. Lawan berikutnya wajib menarik 2 kartu tanpa bisa memainkan kartu Action, kecuali TORVALDS dan TURING.', category: 'action' },
     ROLLBACK: { name: 'SYSTEM ROLLBACK', desc: 'Batalkan efek kartu terakhir yang dimainkan dan kembalikan kartu tersebut ke posisi teratas dek.', category: 'nope' },
     GARBAGE: { name: 'GARBAGE COLLECTOR', desc: 'Ambil 1 kartu Action dari tumpukan buangan (discard pile) ke tanganmu, lalu kocok dek.', category: 'action' },
-    TORVALDS: { name: 'TORVALDS', desc: 'Buka terminal dan jalankan perintah efek kartu apa pun, kecuali Kernel Panic. Bisa dipakai sebagai reaksi Patch, Firewall, atau Rollback.', category: 'action' },
-    TURING: { name: 'TURING', desc: 'Pilih environment yang langsung aktif dan mulai ulang hitung mundurnya. Hanya TORVALDS yang dapat membatalkannya.', category: 'action' },
+    TORVALDS: { name: 'TORVALDS', desc: 'Buka terminal dan jalankan perintah efek kartu apa pun, kecuali Kernel Panic. Tidak bisa dikunci oleh Stack Overflow. Bisa dipakai sebagai reaksi Patch, Firewall, atau Rollback.', category: 'action' },
+    TURING: { name: 'TURING', desc: 'Pilih environment yang langsung aktif dan mulai ulang hitung mundurnya. Tidak bisa dikunci oleh Stack Overflow. Hanya TORVALDS yang dapat membatalkannya.', category: 'action' },
   };
 
   G.ENV_CYCLE_TURNS = 8;

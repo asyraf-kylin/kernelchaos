@@ -683,7 +683,7 @@
         TORVALDS: 'is-rare rare-torvalds',
         TURING: 'is-rare rare-turing',
       }[card.type] || '';
-      const lockedByFork = !!(player.forkLocked && meta.category === 'action');
+      const lockedByFork = !!(player.forkLocked && G.isForkLockedCard(card));
       const lockedByDeadlock = !!(G.isDeadlockLockedCard && G.isDeadlockLockedCard(card));
       const isQueueable = meta.category === 'action' || meta.category === 'combo';
       const lockedByFifo = !!(isFifo && isQueueable && fifoAllowedUid !== null && card.uid !== fifoAllowedUid);

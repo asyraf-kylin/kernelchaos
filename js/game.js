@@ -54,6 +54,13 @@
   }
   G.isDeadlockLockedCard = isDeadlockLockedCard;
 
+  function isForkLockedCard(card) {
+    return CARD_TYPES[card?.type]?.category === 'action' &&
+      card.type !== 'TORVALDS' &&
+      card.type !== 'TURING';
+  }
+  G.isForkLockedCard = isForkLockedCard;
+
   function chooseBotEnvironmentId() {
     const choices = Object.keys(ENVIRONMENTS).filter((id) => id !== getActiveEnvId());
     return choices[Math.floor(Math.random() * choices.length)] || 'NORMAL';
@@ -569,7 +576,7 @@
     if (!player || !cardMeta) return;
     let targetId = null;
 
-    if (player.forkLocked && cardMeta.category === 'action') {
+    if (player.forkLocked && isForkLockedCard(card)) {
       renderAll();
       return;
     }
@@ -1407,7 +1414,7 @@
     const fifoUid = getActiveEnvId() === 'FIFO' ? getFifoAllowedUid(bot) : null;
     const canPlayCard = (c) =>
       (fifoUid === null || c.uid === fifoUid) &&
-      !(bot.forkLocked && CARD_TYPES[c.type]?.category === 'action') &&
+      !(bot.forkLocked && isForkLockedCard(c)) &&
       !isDeadlockLockedCard(c);
 
     if (bot.knownTop === 'KERNEL_PANIC') {
@@ -1497,7 +1504,7 @@
       return;
     }
 
-    if (me.forkLocked && meta.category === 'action') {
+    if (me.forkLocked && isForkLockedCard(card)) {
       return;
     }
 
@@ -1643,7 +1650,7 @@
     const meta = CARD_TYPES[card.type];
 
     if (meta.category === 'defuse' || meta.category === 'nope') return;
-    if (me.forkLocked && meta.category === 'action') return;
+    if (me.forkLocked && isForkLockedCard(card)) return;
     if (isDeadlockLockedCard(card)) return;
     if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
       const allowedUid = getFifoAllowedUid(me);
@@ -1692,7 +1699,7 @@
     const card = me.hand.find((c) => c.uid === cardUid);
     if (!card) return;
     const meta = CARD_TYPES[card.type];
-    if (me.forkLocked && meta.category === 'action') return;
+    if (me.forkLocked && isForkLockedCard(card)) return;
     if (isDeadlockLockedCard(card)) return;
     if (getActiveEnvId() === 'FIFO' && (meta.category === 'action' || meta.category === 'combo')) {
       const allowedUid = getFifoAllowedUid(me);
