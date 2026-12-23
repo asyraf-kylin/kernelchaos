@@ -26,11 +26,11 @@ Jika kamu menarik **KERNEL PANIC**, gunakan **PATCH** bila memilikinya. PATCH me
 | **FIREWALL** | Batalkan aksi yang sedang berlangsung. FIREWALL juga dapat membatalkan FIREWALL lain. Tidak dapat membatalkan KERNEL PANIC atau PATCH. |
 | **BUG**, **COOKIE**, **PHISHING**, **SPAM** | Mainkan dua kartu dengan jenis yang sama sebagai kombo. Pilih satu kartu tertutup dari lawan; isi kartu tidak terlihat saat dipilih. |
 | **SUDO** | Pilih lawan dan ambil satu kartu pilihannya secara paksa. Kebal terhadap FIREWALL. |
-| **STACK OVERFLOW** | Akhiri giliran. Pemain berikutnya harus menarik dua kartu tanpa memainkan kartu Action selama efek ini berlangsung. |
+| **STACK OVERFLOW** | Akhiri giliran. Pemain berikutnya harus menarik dua kartu tanpa memainkan kartu Action selama efek ini berlangsung, kecuali TORVALDS dan TURING yang tetap bisa dimainkan. |
 | **SYSTEM ROLLBACK** | Batalkan efek kartu terakhir yang dimainkan dan kembalikan kartu itu ke posisi teratas dek. Tidak dapat membatalkan TORVALDS atau TURING. |
 | **GARBAGE COLLECTOR** | Ambil satu kartu Action dari discard pile ke tanganmu, lalu kocok dek. |
-| **TORVALDS** | Buka terminal untuk menjalankan efek kartu lain, mengganti environment, atau merespons dengan PATCH, FIREWALL, maupun SYSTEM ROLLBACK. Tidak dapat menjalankan KERNEL PANIC dan tidak dapat dibatalkan oleh FIREWALL atau SYSTEM ROLLBACK biasa. |
-| **TURING** | Pilih environment yang langsung aktif dan mulai ulang hitung mundurnya. TURING mengakhiri giliran. Hanya TORVALDS yang dapat membatalkannya; FIREWALL dan SYSTEM ROLLBACK biasa tidak bisa. |
+| **TORVALDS** | Buka terminal untuk menjalankan efek kartu lain, mengganti environment, atau merespons dengan PATCH, FIREWALL, maupun SYSTEM ROLLBACK. Tidak dapat menjalankan KERNEL PANIC, tidak dapat dibatalkan oleh FIREWALL atau SYSTEM ROLLBACK biasa, dan tidak terkunci oleh STACK OVERFLOW. |
+| **TURING** | Pilih environment yang langsung aktif dan mulai ulang hitung mundurnya. TURING mengakhiri giliran, tidak terkunci oleh STACK OVERFLOW, dan hanya TORVALDS yang dapat membatalkannya; FIREWALL dan SYSTEM ROLLBACK biasa tidak bisa. |
 
 ### Terminal TORVALDS
 
